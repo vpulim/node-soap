@@ -11,7 +11,7 @@ import { ReadStream } from 'fs';
 import { MIMEType } from 'whatwg-mimetype';
 import { gzipSync } from 'zlib';
 import { IExOptions, IHeaders, IHttpClient, IOptions } from './types';
-import { parseMTOMResp } from './utils';
+import { parseMTOMResp, setProperty } from './utils';
 
 const debug = debugBuilder('node-soap');
 import { version } from '../package.json';
@@ -111,8 +111,8 @@ export class HttpClient implements IHttpClient {
     }
 
     exheaders = exheaders || {};
-    for (const attr in exheaders) {
-      headers[attr] = exheaders[attr];
+    for (const attr of Object.keys(exheaders)) {
+      setProperty(headers, attr, exheaders[attr]);
     }
 
     const options: req.AxiosRequestConfig = {
@@ -180,13 +180,13 @@ export class HttpClient implements IHttpClient {
       options.headers['Content-Encoding'] = 'gzip';
     }
 
-    for (const attr in newExoptions) {
+    for (const attr of Object.keys(newExoptions)) {
       if (mergeOptions.indexOf(attr) !== -1) {
-        for (const header in exoptions[attr]) {
-          options[attr][header] = exoptions[attr][header];
+        for (const header of Object.keys(exoptions[attr] ?? {})) {
+          setProperty(options[attr], header, exoptions[attr][header]);
         }
       } else {
-        options[attr] = exoptions[attr];
+        setProperty(options, attr, exoptions[attr]);
       }
     }
     debug('Http request: %j', options);

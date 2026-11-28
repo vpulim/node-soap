@@ -29,6 +29,18 @@ describe('WSDL Parser (strict)', () => {
     });
   });
 
+  it('should preserve an empty envelope in synchronous and streaming XML parsing', async () => {
+    const client = await soap.createClientAsync(__dirname + '/wsdl/default_namespace.wsdl');
+    const xml = '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"/>';
+    assert.deepStrictEqual(client.wsdl.xmlToObject(xml), { Envelope: null });
+
+    const input = require('stream').Readable.from([xml]);
+    const parsed = await new Promise((resolve, reject) => {
+      client.wsdl.xmlToObject(input, (err, result) => (err ? reject(err) : resolve(result)));
+    });
+    assert.deepStrictEqual(parsed, { Envelope: null });
+  });
+
   it('should catch incorrect wsdl', (done) => {
     soap.createClient(__dirname + '/wsdl/bad2.txt', { strict: true }, function (err) {
       assert.notEqual(err, null);

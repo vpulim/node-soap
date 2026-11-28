@@ -994,6 +994,11 @@ var fs = require('fs'),
 
         assert.ok(client.getHttpHeaders());
         assert.equal(client.getHttpHeaders().foo, 'bar');
+        assert.ok(client.getHttpHeaders().hasOwnProperty('foo'));
+
+        client.addHttpHeader('__proto__', 'safe');
+        assert.strictEqual(Object.getPrototypeOf(client.getHttpHeaders()), Object.prototype);
+        assert.strictEqual(Object.getOwnPropertyDescriptor(client.getHttpHeaders(), '__proto__').value, 'safe');
 
         client.clearHttpHeaders();
         assert.equal(client.getHttpHeaders(), null);

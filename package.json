@@ -47,7 +47,7 @@
     "@eslint/js": "^10.0.1",
     "@types/debug": "^4.1.12",
     "@types/formidable": "^3.4.6",
-    "@types/node": "^14.0.0",
+    "@types/node": "^20.19.43",
     "@types/sax": "^1.2.7",
     "@types/whatwg-mimetype": "^5.0.0",
     "body-parser": "^2.2.0",
