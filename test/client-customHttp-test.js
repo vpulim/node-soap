@@ -129,3 +129,11 @@ it('should not append default ports to Host header', function () {
   var explicitPortReq = client.buildRequest('https://example.com:8443/service?wsdl', null);
   assert.equal(explicitPortReq.headers.Host, 'example.com:8443');
 });
+
+it('should ignore null or undefined request option headers', function () {
+  var client = new httpClient();
+  for (const headers of [null, undefined]) {
+    var request = client.buildRequest('http://example.com/service', 'body', {}, { headers });
+    assert.equal(request.headers.Host, 'example.com');
+  }
+});

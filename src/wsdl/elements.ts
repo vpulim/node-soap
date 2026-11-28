@@ -1,13 +1,13 @@
 import { ok as assert } from 'assert';
 import debugBuilder from 'debug';
 import { IWsdlBaseOptions } from '../types';
-import { defaults, defaultsDeep, merge, pickBy, splitQName, TNS_PREFIX } from '../utils';
+import { defaults, defaultsDeep, hasOwn, merge, pickBy, setProperty, splitQName, TNS_PREFIX } from '../utils';
 
 const debug = debugBuilder('node-soap');
 
 const Primitives: {
   [type: string]: number;
-} = {
+} = Object.assign(Object.create(null), {
   string: 1,
   boolean: 1,
   decimal: 1,
@@ -40,7 +40,7 @@ const Primitives: {
   anyURI: 0,
   QName: 0,
   NOTATION: 0,
-};
+});
 
 export interface IWsdlXmlns {
   wsu?: string;
@@ -81,32 +81,32 @@ export class Element {
     this.prefix = parts.prefix;
     this.name = parts.name;
     this.children = [];
-    this.xmlns = {};
-    this.schemaXmlns = {};
+    this.xmlns = Object.create(null);
+    this.schemaXmlns = Object.create(null);
 
     this._initializeOptions(options);
 
-    for (const key in attrs) {
+    for (const key of Object.keys(attrs || {})) {
       const match = /^xmlns:?(.*)$/.exec(key);
       if (match) {
-        this.xmlns[match[1] ? match[1] : TNS_PREFIX] = attrs[key];
+        setProperty(this.xmlns, match[1] ? match[1] : TNS_PREFIX, attrs[key]);
       } else {
         if (key === 'value') {
-          this[this.valueKey] = attrs[key];
+          setProperty(this, this.valueKey, attrs[key]);
         } else {
-          this['$' + key] = attrs[key];
+          setProperty(this, '$' + key, attrs[key]);
         }
       }
     }
-    for (const schemaKey in schemaAttrs) {
+    for (const schemaKey of Object.keys(schemaAttrs || {})) {
       const schemaMatch = /^xmlns:?(.*)$/.exec(schemaKey);
       if (schemaMatch && schemaMatch[1]) {
-        this.schemaXmlns[schemaMatch[1]] = schemaAttrs[schemaKey];
+        setProperty(this.schemaXmlns, schemaMatch[1], schemaAttrs[schemaKey]);
       }
     }
     if (this.$targetNamespace !== undefined) {
       // Add targetNamespace to the mapping
-      this.xmlns[TNS_PREFIX] = this.$targetNamespace;
+      setProperty(this.xmlns, TNS_PREFIX, this.$targetNamespace);
     }
 
     this.init();
@@ -125,7 +125,8 @@ export class Element {
       return;
     }
 
-    let ChildClass = this.allowedChildren[splitQName(nsName).name];
+    const childName = splitQName(nsName).name;
+    let ChildClass = hasOwn(this.allowedChildren, childName) ? this.allowedChildren[childName] : undefined;
     if (ChildClass == null && !this.strict) {
       ChildClass = UnexpectedElement;
     }
@@ -245,19 +246,19 @@ export class ElementElement extends Element {
       const typeName: string = type.name;
       const useSchemaXmlns = !!findNs(type.prefix, this.definitionsXmlns, definitions.xmlns) || !!findNs(this.targetNSAlias, this.definitionsXmlns, definitions.xmlns) || this.forceUseSchemaXmlns;
       const ns = findNs(type.prefix, xmlns, this.xmlns, useSchemaXmlns ? this.schemaXmlns : undefined, this.definitionsXmlns, definitions.xmlns);
-      const schema = definitions.schemas[ns];
-      const typeElement = schema && (this.$type ? schema.complexTypes[typeName] || schema.types[typeName] : schema.elements[typeName]);
+      const schema = getOwn(definitions.schemas, ns);
+      const typeElement = schema && (this.$type ? getOwn(schema.complexTypes, typeName) || getOwn(schema.types, typeName) : getOwn(schema.elements, typeName));
       const typeStorage = this.$type ? definitions.descriptions.types : definitions.descriptions.elements;
 
       // Use namespace + typeName as cache key to avoid conflicts between schemas
       const cacheKey = ns ? `${ns}::${typeName}` : typeName;
 
-      if (ns && definitions.schemas[ns]) {
-        xmlns = definitions.schemas[ns].xmlns;
+      if (ns && getOwn(definitions.schemas, ns)) {
+        xmlns = getOwn(definitions.schemas, ns).xmlns;
       }
 
-      if (typeElement && !(typeName in Primitives)) {
-        if (!(cacheKey in typeStorage)) {
+      if (typeElement && !hasOwn(Primitives, typeName)) {
+        if (!hasOwn(typeStorage, cacheKey)) {
           let elem: any = {};
           typeStorage[cacheKey] = elem;
 
@@ -273,19 +274,19 @@ export class ElementElement extends Element {
             elem = description;
           } else {
             Object.keys(description).forEach((key) => {
-              elem[key] = description[key];
+              setProperty(elem, key, description[key]);
             });
 
             const $attributes = description[AttributeElement.Symbol];
             if ($attributes) {
-              elem[AttributeElement.Symbol] = $attributes;
+              setProperty(elem, AttributeElement.Symbol, $attributes);
             }
           }
 
           if (this.$ref) {
             element = elem;
           } else {
-            element[name] = elem;
+            setProperty(element, name, elem);
           }
 
           if (typeof elem === 'object') {
@@ -301,23 +302,23 @@ export class ElementElement extends Element {
               const refTypeName = typeName + '[]';
               const refCacheKey = ns ? `${ns}::${refTypeName}` : refTypeName;
               typeStorage[refCacheKey] = typeStorage[cacheKey];
-              element[refTypeName] = typeStorage[refCacheKey];
+              setProperty(element, refTypeName, typeStorage[refCacheKey]);
             } else {
               element = typeStorage[cacheKey];
             }
           } else {
-            element[name] = typeStorage[cacheKey];
+            setProperty(element, name, typeStorage[cacheKey]);
           }
         }
       } else {
-        element[name] = this.$type;
+        setProperty(element, name, this.$type);
       }
     } else {
       const children = this.children;
-      element[name] = {};
+      setProperty(element, name, {});
       for (const child of children) {
         if (child instanceof ComplexTypeElement || child instanceof SimpleTypeElement) {
-          element[name] = child.description(definitions, xmlns);
+          setProperty(element, name, child.description(definitions, xmlns));
         }
       }
     }
@@ -393,7 +394,7 @@ export class RestrictionElement extends Element {
 
     for (const child of children) {
       if (child instanceof AttributeElement) {
-        $attributes[child.$name] = child.description(definitions);
+        setProperty($attributes, child.$name, child.description(definitions));
         continue;
       }
       if (!isFirstChild && (child instanceof SequenceElement || child instanceof ChoiceElement || child instanceof GroupElement)) {
@@ -404,15 +405,15 @@ export class RestrictionElement extends Element {
 
     if (Object.keys($attributes).length > 0) {
       desc = desc ?? {};
-      desc[AttributeElement.Symbol] = $attributes;
+      setProperty(desc, AttributeElement.Symbol, $attributes);
     }
 
     if (desc && this.$base) {
       const type = splitQName(this.$base);
       const typeName = type.name;
       const ns = findNs(type.prefix, xmlns, this.definitionsXmlns, definitions.xmlns);
-      const schema = definitions.schemas[ns];
-      const typeElement = schema && (schema.complexTypes[typeName] || schema.types[typeName] || schema.elements[typeName]);
+      const schema = getOwn(definitions.schemas, ns);
+      const typeElement = schema && (getOwn(schema.complexTypes, typeName) || getOwn(schema.types, typeName) || getOwn(schema.elements, typeName));
 
       desc.getBase = () => {
         return typeElement.description(definitions, schema.xmlns);
@@ -452,12 +453,12 @@ export class ExtensionElement extends Element {
       const type = splitQName(this.$base);
       const typeName = type.name;
       const ns = findNs(type.prefix, xmlns, this.definitionsXmlns, definitions.xmlns);
-      const schema = definitions.schemas[ns];
+      const schema = getOwn(definitions.schemas, ns);
 
-      if (typeName in Primitives) {
+      if (hasOwn(Primitives, typeName)) {
         return this.$base;
       } else {
-        const typeElement = schema && (schema.complexTypes[typeName] || schema.types[typeName] || schema.elements[typeName]);
+        const typeElement = schema && (getOwn(schema.complexTypes, typeName) || getOwn(schema.types, typeName) || getOwn(schema.elements, typeName));
         if (typeElement) {
           const base = typeElement.description(definitions, schema.xmlns);
           desc = typeof base === 'string' ? base : defaults(base, desc);
@@ -474,8 +475,8 @@ export class ChoiceElement extends Element {
     const choice = {};
     for (const child of this.children) {
       const description = child.description(definitions, xmlns);
-      for (const key in description) {
-        choice[key] = description[key];
+      for (const key of Object.keys(description)) {
+        setProperty(choice, key, description[key]);
       }
     }
     return choice;
@@ -495,8 +496,8 @@ export class GroupElement extends Element {
     if (this.$ref) {
       const q = splitQName(this.$ref);
       const ns = findNs(q.prefix, xmlns, this.xmlns, this.schemaXmlns, this.definitionsXmlns, definitions.xmlns);
-      const schema = ns && definitions.schemas[ns];
-      const defn = schema && (schema as any).groups && schema.groups[q.name];
+      const schema = ns && getOwn(definitions.schemas, ns);
+      const defn = schema && (schema as any).groups && getOwn(schema.groups, q.name);
       if (defn) {
         return defn.description(definitions, schema.xmlns);
       }
@@ -529,7 +530,7 @@ export class ComplexTypeElement extends Element {
     const children = this.children || [];
     for (const child of children) {
       if (child instanceof AttributeElement) {
-        $attributes[child.$name] = child.description(definitions);
+        setProperty($attributes, child.$name, child.description(definitions));
         continue;
       }
 
@@ -543,7 +544,7 @@ export class ComplexTypeElement extends Element {
     }
 
     if (Object.keys($attributes).length > 0) {
-      ret[AttributeElement.Symbol] = $attributes;
+      setProperty(ret, AttributeElement.Symbol, $attributes);
     }
 
     return ret;
@@ -584,8 +585,8 @@ export class SequenceElement extends Element {
         continue;
       }
       const description = child.description(definitions, xmlns);
-      for (const key in description) {
-        sequence[key] = description[key];
+      for (const key of Object.keys(description)) {
+        setProperty(sequence, key, description[key]);
       }
     }
     return sequence;
@@ -618,8 +619,8 @@ export class AllElement extends Element {
         continue;
       }
       const description = child.description(definitions, xmlns);
-      for (const key in description) {
-        sequence[key] = description[key];
+      for (const key of Object.keys(description)) {
+        setProperty(sequence, key, description[key]);
       }
     }
     return sequence;
@@ -653,8 +654,8 @@ export class MessageElement extends Element {
 
       const nsName = splitQName(part.$element);
       const ns = findNs(nsName.prefix, this.definitionsXmlns, definitions.xmlns);
-      let schema = definitions.schemas[ns];
-      this.element = schema.elements[nsName.name];
+      let schema = getOwn(definitions.schemas, ns);
+      this.element = schema && getOwn(schema.elements, nsName.name);
       if (!this.element) {
         debug(nsName.name + ' is not present in wsdl and cannot be processed correctly.');
         return;
@@ -698,12 +699,12 @@ export class MessageElement extends Element {
         const typeNs = findNs(type.prefix, schema.xmlns, this.definitionsXmlns, definitions.xmlns);
 
         if (typeNs) {
-          if (type.name in Primitives) {
+          if (hasOwn(Primitives, type.name)) {
             // this.element = this.element.$type;
           } else {
             // first check local mapping of ns alias to namespace
-            schema = definitions.schemas[typeNs];
-            const ctype = schema.complexTypes[type.name] || schema.types[type.name] || schema.elements[type.name];
+            schema = getOwn(definitions.schemas, typeNs);
+            const ctype = schema && (getOwn(schema.complexTypes, type.name) || getOwn(schema.types, type.name) || getOwn(schema.elements, type.name));
 
             if (ctype) {
               this.parts = ctype.description(definitions, schema.xmlns);
@@ -730,11 +731,11 @@ export class MessageElement extends Element {
         const nsName = splitQName(part.$type);
         const ns = findNs(nsName.prefix, this.definitionsXmlns, definitions.xmlns);
         const type = nsName.name;
-        const schemaDefinition = definitions.schemas[ns];
+        const schemaDefinition = getOwn(definitions.schemas, ns);
         if (typeof schemaDefinition !== 'undefined') {
-          this.parts[part.$name] = definitions.schemas[ns].types[type] || definitions.schemas[ns].complexTypes[type];
+          setProperty(this.parts, part.$name, getOwn(schemaDefinition.types, type) || getOwn(schemaDefinition.complexTypes, type));
         } else {
-          this.parts[part.$name] = part.$type;
+          setProperty(this.parts, part.$name, part.$type);
         }
 
         if (typeof this.parts[part.$name] === 'object') {
@@ -750,12 +751,12 @@ export class MessageElement extends Element {
 
   public description(definitions: DefinitionsElement) {
     if (this.element) {
-      const schema = definitions.schemas[this.element.targetNamespace];
+      const schema = getOwn(definitions.schemas, this.element.targetNamespace);
       const xmlns = this.forceUseSchemaXmlns ? schema?.xmlns : undefined;
       return this.element.description(definitions, xmlns);
     }
     const desc = {};
-    desc[this.$name] = this.parts;
+    setProperty(desc, this.$name, this.parts);
     return desc;
   }
 
@@ -829,10 +830,10 @@ export interface IInclude {
 
 export class SchemaElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['complexType', 'element', 'group', 'import', 'include', 'simpleType']);
-  public complexTypes: { [name: string]: ComplexTypeElement } = {};
-  public groups: { [name: string]: GroupElement } = {};
-  public types: { [name: string]: SimpleTypeElement } = {};
-  public elements: { [name: string]: ElementElement } = {};
+  public complexTypes: { [name: string]: ComplexTypeElement } = Object.create(null);
+  public groups: { [name: string]: GroupElement } = Object.create(null);
+  public types: { [name: string]: SimpleTypeElement } = Object.create(null);
+  public elements: { [name: string]: ElementElement } = Object.create(null);
   public includes: IInclude[] = [];
   public $elementFormDefault;
 
@@ -857,7 +858,7 @@ export class SchemaElement extends Element {
   }
 
   public addChild(child: Element) {
-    if (child.$name in Primitives) {
+    if (hasOwn(Primitives, child.$name)) {
       return;
     }
     if (child instanceof IncludeElement || child instanceof ImportElement) {
@@ -884,7 +885,7 @@ export class SchemaElement extends Element {
 
 export class TypesElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['documentation', 'schema']);
-  public schemas: { [name: string]: SchemaElement } = {};
+  public schemas: { [name: string]: SchemaElement } = Object.create(null);
 
   // fix#325
   public addChild(child) {
@@ -940,11 +941,11 @@ export class OperationElement extends Element {
         continue;
       }
       const messageName = splitQName(child.$message).name;
-      const message = definitions.messages[messageName];
+      const message = getOwn(definitions.messages, messageName);
       if (message) {
         message.postProcess(definitions);
         if (message.element) {
-          definitions.messages[message.element.$name] = message;
+          setProperty(definitions.messages, message.element.$name, message);
           this[child.name] = message.element;
         } else {
           this[child.name] = message;
@@ -969,7 +970,7 @@ export class PortTypeElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['documentation', 'operation']);
   public methods: {
     [name: string]: OperationElement;
-  } = {};
+  } = Object.create(null);
 
   public postProcess(definitions: DefinitionsElement) {
     const children = this.children;
@@ -993,7 +994,7 @@ export class PortTypeElement extends Element {
     const methods = {};
     for (const name in this.methods) {
       const method = this.methods[name];
-      methods[name] = method.description(definitions);
+      setProperty(methods, name, method.description(definitions));
     }
     return methods;
   }
@@ -1013,7 +1014,7 @@ export class BindingElement extends Element {
   public topElements?: ITopElements;
   public transport = '';
   public style = '';
-  public methods: { [name: string]: OperationElement } = {};
+  public methods: { [name: string]: OperationElement } = Object.create(null);
   public $type?: string;
 
   public addChild(child) {
@@ -1062,7 +1063,7 @@ export class BindingElement extends Element {
     const methods = {};
     for (const name in this.methods) {
       const method = this.methods[name];
-      methods[name] = method.description(definitions);
+      setProperty(methods, name, method.description(definitions));
     }
     return methods;
   }
@@ -1086,7 +1087,7 @@ export interface IPort {
 
 export class ServiceElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['documentation', 'port']);
-  public ports: { [name: string]: IPort } = {};
+  public ports: { [name: string]: IPort } = Object.create(null);
 
   public postProcess(definitions: DefinitionsElement) {
     const children = this.children;
@@ -1101,10 +1102,10 @@ export class ServiceElement extends Element {
         const binding = bindings[bindingName];
         if (binding) {
           binding.postProcess(definitions);
-          this.ports[child.$name] = {
+          setProperty(this.ports, child.$name, {
             location: child.location,
             binding: binding,
-          };
+          });
           children.splice(i--, 1);
         }
       }
@@ -1117,7 +1118,7 @@ export class ServiceElement extends Element {
     const ports = {};
     for (const name in this.ports) {
       const port = this.ports[name];
-      ports[name] = port.binding.description(definitions);
+      setProperty(ports, name, port.binding.description(definitions));
     }
     return ports;
   }
@@ -1126,11 +1127,11 @@ export class ServiceElement extends Element {
 export class DefinitionsElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['binding', 'documentation', 'import', 'message', 'portType', 'service', 'types']);
   public complexTypes;
-  public messages: { [name: string]: MessageElement } = {};
-  public portTypes: { [name: string]: PortTypeElement } = {};
-  public bindings: { [name: string]: BindingElement } = {};
-  public services: { [name: string]: ServiceElement } = {};
-  public schemas: { [name: string]: SchemaElement } = {};
+  public messages: { [name: string]: MessageElement } = Object.create(null);
+  public portTypes: { [name: string]: PortTypeElement } = Object.create(null);
+  public bindings: { [name: string]: BindingElement } = Object.create(null);
+  public services: { [name: string]: ServiceElement } = Object.create(null);
+  public schemas: { [name: string]: SchemaElement } = createDictionary();
   public descriptions: {
     types: {
       [key: string]: Element;
@@ -1139,8 +1140,8 @@ export class DefinitionsElement extends Element {
       [key: string]: Element;
     };
   } = {
-    types: {},
-    elements: {},
+    types: Object.create(null),
+    elements: Object.create(null),
   };
 
   public init() {
@@ -1154,20 +1155,20 @@ export class DefinitionsElement extends Element {
       // Merge types.schemas into definitions.schemas
       merge(this.schemas, child.schemas);
     } else if (child instanceof MessageElement) {
-      this.messages[child.$name] = child;
+      setProperty(this.messages, child.$name, child);
     } else if (child.name === 'import') {
       const schemaElement = new SchemaElement(child.$namespace, {});
       schemaElement.init();
-      this.schemas[child.$namespace] = schemaElement;
-      this.schemas[child.$namespace].addChild(child);
+      setProperty(this.schemas, child.$namespace, schemaElement);
+      schemaElement.addChild(child);
     } else if (child instanceof PortTypeElement) {
-      this.portTypes[child.$name] = child;
+      setProperty(this.portTypes, child.$name, child);
     } else if (child instanceof BindingElement) {
       if (child.transport === 'http://schemas.xmlsoap.org/soap/http' || child.transport === 'http://www.w3.org/2003/05/soap/bindings/HTTP/') {
-        this.bindings[child.$name] = child;
+        setProperty(this.bindings, child.$name, child);
       }
     } else if (child instanceof ServiceElement) {
-      this.services[child.$name] = child;
+      setProperty(this.services, child.$name, child);
     }
     this.children.pop();
   }
@@ -1192,7 +1193,7 @@ export class ImportElement extends Element {
 
 const ElementTypeMap: {
   [k: string]: typeof Element;
-} = {
+} = Object.assign(Object.create(null), {
   all: AllElement,
   any: AnyElement,
   binding: BindingElement,
@@ -1223,14 +1224,25 @@ const ElementTypeMap: {
   simpleType: SimpleTypeElement,
   types: TypesElement,
   attribute: AttributeElement,
-};
+});
 
 function buildAllowedChildren(elementList: string[]): { [k: string]: typeof Element } {
-  const rtn = {};
+  const rtn = Object.create(null);
   for (const element of elementList) {
     rtn[element.replace(/^_/, '')] = ElementTypeMap[element] || Element;
   }
+
   return rtn;
+}
+
+function createDictionary<T>(): { [key: string]: T } {
+  const dictionary = Object.create(null);
+  Object.defineProperty(dictionary, 'hasOwnProperty', {
+    configurable: true,
+    value: Object.prototype.hasOwnProperty,
+    writable: true,
+  });
+  return dictionary;
 }
 
 /**
@@ -1238,8 +1250,12 @@ function buildAllowedChildren(elementList: string[]): { [k: string]: typeof Elem
  */
 function findNs(prefix: string, ...xmlnss: Array<IXmlNs | undefined>): string | undefined {
   for (const xmlns of xmlnss) {
-    if (xmlns?.[prefix]) {
+    if (xmlns && hasOwn(xmlns, prefix) && xmlns[prefix]) {
       return xmlns[prefix];
     }
   }
+}
+
+function getOwn(object, key) {
+  return object && hasOwn(object, key) ? object[key] : undefined;
 }
