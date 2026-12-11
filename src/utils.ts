@@ -22,6 +22,10 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return proto === null || proto === Object.prototype;
 }
 
+export function createNullObject(): any {
+  return Object.setPrototypeOf({}, null);
+}
+
 export function hasOwn(object: unknown, key: PropertyKey): boolean {
   return isObject(object) && Object.hasOwn(object, key);
 }
@@ -290,7 +294,7 @@ class DefaultWSDLCache implements IWSDLCache {
     [key: string]: WSDL;
   };
   constructor() {
-    this.cache = Object.create(null);
+    this.cache = createNullObject();
   }
 
   public has(key: string): boolean {
@@ -306,7 +310,7 @@ class DefaultWSDLCache implements IWSDLCache {
   }
 
   public clear() {
-    this.cache = Object.create(null);
+    this.cache = createNullObject();
   }
 }
 export const wsdlCacheSingleton = new DefaultWSDLCache();

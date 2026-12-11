@@ -1,3 +1,5 @@
+import { createNullObject } from './utils';
+
 interface INamespace {
   declared: boolean;
   prefix: string;
@@ -25,7 +27,7 @@ class NamespaceScope {
 
   constructor(parent: NamespaceScope) {
     this.parent = parent;
-    this.namespaces = Object.create(null);
+    this.namespaces = createNullObject();
   }
 
   /**
