@@ -31,6 +31,10 @@ export function hasOwn(object: unknown, key: PropertyKey): boolean {
 }
 
 export function setProperty(target: object, key: PropertyKey, value: any): void {
+  if (!(key in target)) {
+    target[key] = value;
+    return;
+  }
   Object.defineProperty(target, key, {
     configurable: true,
     enumerable: true,
