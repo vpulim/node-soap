@@ -1,3 +1,9 @@
+# 1.14.2 / 2026-11-29
+
+- [SECURITY] Fix prototype pollution and unsafe property lookups (#1545)
+- [MAINTENANCE] Increase coverage of the WSSecurityCert tests including multiple calls. (#1544)
+- [FIX] Fix envelope namespace hardcoding and accept both 1.1 and 1.2 URIs. (#1543)
+
 # 1.14.1 / 2026-11-17
 
 - [SECURITY] Prevent prototype pollution in multiRef parsing (#1542)

@@ -22,6 +22,19 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return proto === null || proto === Object.prototype;
 }
 
+export function hasOwn(object: unknown, key: PropertyKey): boolean {
+  return isObject(object) && Object.hasOwn(object, key);
+}
+
+export function setProperty(target: object, key: PropertyKey, value: any): void {
+  Object.defineProperty(target, key, {
+    configurable: true,
+    enumerable: true,
+    value,
+    writable: true,
+  });
+}
+
 export function merge<T>(target: T, ...sources: any[]): T {
   return mergeWith(target, ...sources, undefined);
 }
@@ -43,12 +56,12 @@ export function mergeWith<T>(target: T, ...args: any[]): T {
 
 function baseMergeValue(target: Record<string, any>, source: Record<string, any>, key: string, customizer?: (a: any, b: any, key: string) => any): void {
   const srcValue = source[key];
-  const objValue = target[key];
+  const objValue = hasOwn(target, key) ? target[key] : undefined;
 
   if (customizer) {
     const customResult = customizer(objValue, srcValue, key);
     if (customResult !== undefined) {
-      target[key] = customResult;
+      setProperty(target, key, customResult);
       return;
     }
   }
@@ -63,7 +76,7 @@ function baseMergeValue(target: Record<string, any>, source: Record<string, any>
         baseMergeValue(objValue as Record<string, any>, srcValue as Record<string, any>, k, customizer);
       }
     } else {
-      target[key] = merge({}, srcValue);
+      setProperty(target, key, merge({}, srcValue));
     }
   } else if (Array.isArray(srcValue)) {
     if (Array.isArray(objValue)) {
@@ -75,10 +88,10 @@ function baseMergeValue(target: Record<string, any>, source: Record<string, any>
         }
       }
     } else {
-      target[key] = srcValue.slice();
+      setProperty(target, key, srcValue.slice());
     }
   } else {
-    target[key] = srcValue;
+    setProperty(target, key, srcValue);
   }
 }
 
@@ -88,8 +101,8 @@ export function defaults<T>(target: T, ...sources: any[]): T {
       continue;
     }
     for (const key of Object.keys(source)) {
-      if ((target as any)[key] === undefined) {
-        (target as any)[key] = source[key];
+      if (!hasOwn(target, key) || (target as any)[key] === undefined) {
+        setProperty(target as object, key, source[key]);
       }
     }
   }
@@ -104,10 +117,10 @@ export function defaultsDeep<T>(target: T, ...sources: any[]): T {
     for (const key of Object.keys(source)) {
       const tVal = (target as any)[key];
       const sVal = source[key];
-      if (isPlainObject(tVal) && isPlainObject(sVal)) {
+      if (hasOwn(target, key) && isPlainObject(tVal) && isPlainObject(sVal)) {
         defaultsDeep(tVal, sVal);
-      } else if (tVal === undefined) {
-        (target as any)[key] = sVal;
+      } else if (!hasOwn(target, key) || tVal === undefined) {
+        setProperty(target as object, key, sVal);
       }
     }
   }
@@ -118,7 +131,7 @@ export function pickBy<T extends Record<string, any>>(object: T, predicate: (val
   const result: Partial<T> = {};
   for (const key of Object.keys(object)) {
     if (predicate(object[key], key)) {
-      (result as any)[key] = object[key];
+      setProperty(result, key, object[key]);
     }
   }
   return result;
@@ -138,7 +151,7 @@ export function once<T extends (...args: any[]) => any>(func: T): T {
 
 export function getByPath(obj: any, path: any) {
   return path.split('.').reduce(function (o: { [x: string]: any }, k: string | number) {
-    return o && o[k];
+    return o && hasOwn(o, k) ? o[k] : undefined;
   }, obj);
 }
 
@@ -277,7 +290,7 @@ class DefaultWSDLCache implements IWSDLCache {
     [key: string]: WSDL;
   };
   constructor() {
-    this.cache = {};
+    this.cache = Object.create(null);
   }
 
   public has(key: string): boolean {
@@ -289,11 +302,11 @@ class DefaultWSDLCache implements IWSDLCache {
   }
 
   public set(key: string, wsdl: WSDL) {
-    this.cache[key] = wsdl;
+    setProperty(this.cache, key, wsdl);
   }
 
   public clear() {
-    this.cache = {};
+    this.cache = Object.create(null);
   }
 }
 export const wsdlCacheSingleton = new DefaultWSDLCache();

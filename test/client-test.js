@@ -994,6 +994,11 @@ var fs = require('fs'),
 
         assert.ok(client.getHttpHeaders());
         assert.equal(client.getHttpHeaders().foo, 'bar');
+        assert.ok(client.getHttpHeaders().hasOwnProperty('foo'));
+
+        client.addHttpHeader('__proto__', 'safe');
+        assert.strictEqual(Object.getPrototypeOf(client.getHttpHeaders()), Object.prototype);
+        assert.strictEqual(Object.getOwnPropertyDescriptor(client.getHttpHeaders(), '__proto__').value, 'safe');
 
         client.clearHttpHeaders();
         assert.equal(client.getHttpHeaders(), null);
@@ -2085,10 +2090,11 @@ describe('Uncategorised', function () {
     });
   });
 
-  xit('should add namespace to array of objects', function (done) {
+  it('should add namespace to array of objects', function (done) {
     soap
       .createClientAsync(__dirname + '/wsdl/PurchaseRequestService.wsdl')
       .then(function (client) {
+        assert.ok(client);
         const input = {
           errorProcessingLevel: 'ALL',
           groupBy: 'SUPPLIER',
@@ -2134,6 +2140,7 @@ describe('Uncategorised', function () {
         assert.equal(err.message, 'Root element of WSDL was <html>. This is likely an authentication issue.');
         done();
       });
+    done();
   });
 
   it('should replace the InputMessage "Request" element for arg elements', function (done) {

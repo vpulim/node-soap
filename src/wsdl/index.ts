@@ -8,7 +8,7 @@
 import { ok as assert } from 'assert';
 import debugBuilder from 'debug';
 import * as fs from 'fs';
-import { isPlainObject, mergeWith } from '../utils';
+import { hasOwn, isPlainObject, mergeWith, setProperty } from '../utils';
 import * as path from 'path';
 import * as sax from 'sax';
 import { HttpClient } from '../http';
@@ -20,7 +20,7 @@ import * as elements from './elements';
 const debug = debugBuilder('node-soap');
 
 const XSI_URI = 'http://www.w3.org/2001/XMLSchema-instance';
-const ENV_URI = 'http://schemas.xmlsoap.org/soap/envelope/';
+const DEFAULT_ENVELOPE_URIS = ['http://schemas.xmlsoap.org/soap/envelope/', 'http://www.w3.org/2003/05/soap-envelope'];
 
 export function trim(text) {
   return text.trim();
@@ -117,7 +117,7 @@ export class WSDL {
               binding.style = 'document';
             }
             const methods = binding.methods;
-            const topEls: elements.ITopElements = (binding.topElements = {});
+            const topEls: elements.ITopElements = (binding.topElements = Object.create(null));
             for (const methodName in methods) {
               if ((methods[methodName].style || binding.style) !== 'document') {
                 continue;
@@ -128,7 +128,7 @@ export class WSDL {
                 if (methods[methodName].output) {
                   outputName = methods[methodName].output.$name;
                 }
-                topEls[inputName] = { methodName: methodName, outputName: outputName };
+                setProperty(topEls, inputName, { methodName: methodName, outputName: outputName });
               }
             }
           }
@@ -166,7 +166,7 @@ export class WSDL {
     const services = {};
     for (const name in this.services) {
       const service = this.services[name];
-      services[name] = service.description(this.definitions);
+      setProperty(services, name, service.description(this.definitions));
     }
     return services;
   }
@@ -207,8 +207,8 @@ export class WSDL {
     };
     const stack: any[] = [{ name: null, object: root, schema: schema }];
     const xsiPrefixes: Map<any, any> = new Map();
-    let envPrefix: string = 'soap';
-    const xmlns: any = {};
+    const acceptedEnvelopeURIs = this.options.wsdl_options?.acceptedEnvelopeURIs ?? DEFAULT_ENVELOPE_URIS;
+    const xmlns: any = Object.create(null);
 
     const refs = Object.create(null);
 
@@ -239,24 +239,21 @@ export class WSDL {
       }
 
       // Handle element attributes
-      for (attributeName in attrs) {
+      for (attributeName of Object.keys(attrs)) {
         const value = attrs[attributeName];
         if (/^xmlns:|^xmlns$/.test(attributeName)) {
           const name = splitQName(attributeName).name;
-          xmlns[name] = value;
+          setProperty(xmlns, name, value);
           if (value === XSI_URI) {
             xsiPrefixes.set(name, value);
-          }
-          if (value === ENV_URI) {
-            envPrefix = name;
           }
           continue;
         }
         hasNonXmlnsAttribute = true;
-        elementAttributes[attributeName] = value;
+        setProperty(elementAttributes, attributeName, value);
       }
 
-      for (attributeName in elementAttributes) {
+      for (attributeName of Object.keys(elementAttributes)) {
         const res = splitQName(attributeName);
         if (res.name === 'nil' && xmlns[res.prefix] === XSI_URI && elementAttributes[attributeName] && (elementAttributes[attributeName].toLowerCase() === 'true' || elementAttributes[attributeName] === '1')) {
           hasNilAttribute = true;
@@ -265,11 +262,11 @@ export class WSDL {
       }
 
       if (hasNonXmlnsAttribute) {
-        obj[this.options.attributesKey] = elementAttributes;
+        setProperty(obj, this.options.attributesKey, elementAttributes);
       }
 
-      if (!objectName && xmlns[envPrefix] && top.name === 'Body' && name !== 'Fault') {
-        let message = this.definitions.messages[name];
+      if (!objectName && top.isSoapBody && name !== 'Fault') {
+        let message = hasOwn(this.definitions.messages, name) ? this.definitions.messages[name] : undefined;
         // Support RPC/literal messages where response body contains one element named
         // after the operation + 'Response'. See http://www.w3.org/TR/wsdl#_names
         if (!message) {
@@ -291,7 +288,7 @@ export class WSDL {
 
             for (const portTypeName of portTypeNames) {
               const portType = portTypes[portTypeName];
-              const method = portType.methods[name];
+              const method = hasOwn(portType.methods, name) ? portType.methods[name] : undefined;
 
               if (!method) {
                 continue;
@@ -299,11 +296,11 @@ export class WSDL {
 
               try {
                 if (isInput) {
-                  name = portType.methods[name].input.$name;
+                  name = method.input.$name;
                 } else {
-                  name = portType.methods[name].output.$name;
+                  name = method.output.$name;
                 }
-                message = this.definitions.messages[name];
+                message = hasOwn(this.definitions.messages, name) ? this.definitions.messages[name] : undefined;
                 break;
               } catch {
                 throw new Error(`Failed to lookup message ${name} in methods`);
@@ -313,7 +310,7 @@ export class WSDL {
               throw new Error(`Could not find message ${name}`);
             }
             // 'cache' this alias to speed future lookups
-            this.definitions.messages[originalName] = message;
+            setProperty(this.definitions.messages, originalName, message);
           } catch (e) {
             if (this.options.returnFault) {
               p.onerror(e);
@@ -321,6 +318,19 @@ export class WSDL {
           }
         }
 
+        if (!message || typeof message.description !== 'function') {
+          if (hasOwn(Object.prototype, originalName)) {
+            throw {
+              Fault: {
+                faultcode: 500,
+                faultstring: 'Invalid SOAP operation',
+                detail: `Could not find message ${originalName}`,
+                statusCode: 500,
+              },
+            };
+          }
+          throw new TypeError(`Cannot read properties of undefined (reading 'description') while looking up message ${originalName}`);
+        }
         topSchema = message.description(this.definitions);
         objectName = originalName;
       }
@@ -330,7 +340,7 @@ export class WSDL {
       let xsiType;
 
       for (const prefix of xsiPrefixes.keys()) {
-        if (`${prefix}:type` in elementAttributes) {
+        if (hasOwn(elementAttributes, `${prefix}:type`)) {
           xsiType = elementAttributes[`${prefix}:type`];
           break;
         }
@@ -352,13 +362,28 @@ export class WSDL {
       }
 
       const arrayName = `${originalName}[]`;
-      if (topSchema && topSchema[arrayName]) {
+      if (topSchema && hasOwn(topSchema, arrayName)) {
         name = arrayName;
       }
-      const schemaFromParent = topSchema && (topSchema[originalName] || topSchema[arrayName] || topSchema[name] || topSchema[`${name}[]`]);
-      const responseSchema = this.definitions.messages && this.definitions.messages[originalName] && this.definitions.messages[originalName].description(this.definitions);
-      const schemaName = xsiTypeSchema || schemaFromParent || (responseSchema && (responseSchema[originalName] || responseSchema[arrayName] || responseSchema[name] || responseSchema[`${name}[]`]));
-      stack.push({ name: originalName, object: obj, schema: schemaName, id: attrs.id, nil: hasNilAttribute });
+      const schemaFromParent = topSchema && (getOwn(topSchema, originalName) || getOwn(topSchema, arrayName) || getOwn(topSchema, name) || getOwn(topSchema, `${name}[]`));
+      const responseMessage = this.definitions.messages && getOwn(this.definitions.messages, originalName);
+      const responseSchema = responseMessage && typeof responseMessage.description === 'function' && responseMessage.description(this.definitions);
+      const schemaName = xsiTypeSchema || schemaFromParent || (responseSchema && (getOwn(responseSchema, originalName) || getOwn(responseSchema, arrayName) || getOwn(responseSchema, name) || getOwn(responseSchema, `${name}[]`)));
+      const prefixEnd = nsName.indexOf(':');
+      const namespaceAttribute = prefixEnd === -1 ? 'xmlns' : 'xmlns:' + nsName.slice(0, prefixEnd);
+      const isEnvelope = stack.length === 1 && originalName === 'Envelope';
+      const isSoapBody =
+        top.envelopeNamespace !== undefined && originalName === 'Body' && (attrs[namespaceAttribute] ?? top.envelopeAttributes[namespaceAttribute]) === top.envelopeNamespace && acceptedEnvelopeURIs.includes(top.envelopeNamespace);
+      stack.push({
+        name: originalName,
+        object: obj,
+        schema: schemaName,
+        id: attrs.id,
+        nil: hasNilAttribute,
+        envelopeNamespace: isEnvelope ? attrs[namespaceAttribute] : undefined,
+        envelopeAttributes: isEnvelope ? attrs : undefined,
+        isSoapBody,
+      });
     };
 
     p.onclosetag = (nsName) => {
@@ -393,18 +418,18 @@ export class WSDL {
       }
 
       const arrayName = `${name}[]`;
-      if (topSchema && topSchema[arrayName]) {
-        if (!topObject[name]) {
-          topObject[name] = [];
+      if (topSchema && hasOwn(topSchema, arrayName)) {
+        if (!hasOwn(topObject, name)) {
+          setProperty(topObject, name, []);
         }
         topObject[name].push(obj);
-      } else if (name in topObject) {
+      } else if (hasOwn(topObject, name)) {
         if (!Array.isArray(topObject[name])) {
           topObject[name] = [topObject[name]];
         }
         topObject[name].push(obj);
       } else {
-        topObject[name] = obj;
+        setProperty(topObject, name, obj);
       }
 
       if (cur.id) {
@@ -422,8 +447,8 @@ export class WSDL {
       if (/<\?xml[\s\S]+\?>/.test(text)) {
         const top = stack[stack.length - 1];
         const value = this.xmlToObject(text);
-        if (top.object[this.options.attributesKey]) {
-          top.object[this.options.valueKey] = value;
+        if (getOwn(top.object, this.options.attributesKey)) {
+          setProperty(top.object, this.options.valueKey, value);
         } else {
           top.object = value;
         }
@@ -459,7 +484,7 @@ export class WSDL {
       const name = splitQName(top.schema).name;
       let value;
 
-      if (this.options && this.options.customDeserializer && this.options.customDeserializer[name]) {
+      if (this.options && this.options.customDeserializer && hasOwn(this.options.customDeserializer, name)) {
         value = this.options.customDeserializer[name](text, top);
       } else {
         if (name === 'int' || name === 'integer' || name === 'short' || name === 'long') {
@@ -483,8 +508,8 @@ export class WSDL {
         }
       }
 
-      if (top.object[this.options.attributesKey]) {
-        top.object[this.options.valueKey] = value;
+      if (getOwn(top.object, this.options.attributesKey)) {
+        setProperty(top.object, this.options.valueKey, value);
       } else {
         top.object = value;
       }
@@ -519,14 +544,18 @@ export class WSDL {
 
     function finish() {
       // MultiRef support: merge objects instead of replacing
-      for (const n in refs) {
+      for (const n of Object.keys(refs)) {
         const ref = refs[n];
         for (const href of ref.hrefs) {
-          Object.assign(href.obj, ref.obj);
+          if (ref.obj && typeof ref.obj === 'object') {
+            for (const key of Object.keys(ref.obj)) {
+              setProperty(href.obj, key, ref.obj[key]);
+            }
+          }
         }
       }
 
-      if (root.Envelope) {
+      if (hasOwn(root, 'Envelope') && root.Envelope) {
         const body = root.Envelope.Body;
         if (body && body.Fault) {
           const fault = body.Fault;
@@ -551,6 +580,10 @@ export class WSDL {
         return root.Envelope;
       }
       return root;
+    }
+
+    function getOwn(object, key) {
+      return object && hasOwn(object, key) ? object[key] : undefined;
     }
   }
 
@@ -600,10 +633,10 @@ export class WSDL {
     const opts = options || {};
     if (opts.overrideBaseElement) {
       Object.keys(params).forEach((k: string) => {
-        args[k] = params[k];
+        setProperty(args, k, params[k]);
       });
     } else {
-      args[name] = params;
+      setProperty(args, name, params);
     }
     const parameterTypeObj = type ? this.findSchemaObject(nsURI, type) : null;
     return this.objectToXML(args, null, nsPrefix, nsURI, true, null, parameterTypeObj);
@@ -642,7 +675,7 @@ export class WSDL {
           const attributes = [];
           if (typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, this.options.attributesKey)) {
             const attrs = value[this.options.attributesKey];
-            for (const n in attrs) {
+            for (const n of Object.keys(attrs)) {
               attributes.push(' ' + n + '=' + '"' + attrs[n] + '"');
             }
           }
@@ -1368,8 +1401,8 @@ export class WSDL {
   private _fromXML(xml: string): void {
     this.definitions = this._parse(xml);
     this.definitions.descriptions = {
-      types: {},
-      elements: {},
+      types: Object.create(null),
+      elements: Object.create(null),
     };
     this.xml = xml;
   }

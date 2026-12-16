@@ -1,7 +1,8 @@
 {
   "compileOnSave": true,
   "compilerOptions": {
-    "target": "es2020",
+    "target": "es2022",
+    "useDefineForClassFields": false,
     "module": "NodeNext",
     "moduleResolution": "nodenext",
     "outDir": "lib",

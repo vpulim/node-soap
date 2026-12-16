@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import debugBuilder from 'debug';
 import { EventEmitter } from 'events';
 import { HttpClient } from './http';
+import { hasOwn, setProperty } from './utils';
 import { IHeaders, IHttpClient, IMTOMAttachments, IOptions, ISecurity, SoapMethod, SoapMethodAsync } from './types';
 import { findPrefix, isObject, once, streamToText } from './utils';
 import { WSDL } from './wsdl';
@@ -106,7 +107,7 @@ export class Client extends EventEmitter {
     if (!this.httpHeaders) {
       this.httpHeaders = {};
     }
-    this.httpHeaders[name] = value;
+    setProperty(this.httpHeaders, name, value);
   }
 
   public getHttpHeaders(): IHeaders {
@@ -166,7 +167,7 @@ export class Client extends EventEmitter {
     const definitions = this.wsdl.definitions;
     const services = definitions.services;
     for (const name in services) {
-      this[name] = this._defineService(services[name], endpoint);
+      setProperty(this, name, this._defineService(services[name], endpoint));
     }
   }
 
@@ -182,8 +183,8 @@ export class Client extends EventEmitter {
     this.wsdl.options.forceUseSchemaXmlns = !!options.forceUseSchemaXmlns;
 
     const igNs = options.ignoredNamespaces;
-    if (igNs !== undefined && typeof igNs === 'object') {
-      if ('override' in igNs) {
+    if (igNs !== undefined && typeof igNs === 'object' && !Array.isArray(igNs)) {
+      if (hasOwn(igNs, 'override')) {
         if (igNs.override === true) {
           if (igNs.namespaces !== undefined) {
             this.wsdl.options.ignoredNamespaces = igNs.namespaces;
@@ -205,7 +206,7 @@ export class Client extends EventEmitter {
     const ports = service.ports;
     const def = {};
     for (const name in ports) {
-      def[name] = this._definePort(ports[name], endpoint ? endpoint : ports[name].location);
+      setProperty(def, name, this._definePort(ports[name], endpoint ? endpoint : ports[name].location));
     }
     return def;
   }
@@ -218,12 +219,13 @@ export class Client extends EventEmitter {
       [methodName: string]: SoapMethod;
     } = {};
     for (const name in methods) {
-      def[name] = this._defineMethod(methods[name], location);
+      const definedMethod = this._defineMethod(methods[name], location);
+      setProperty(def, name, definedMethod);
       const methodName = this.normalizeNames ? name.replace(nonIdentifierChars, '_') : name;
-      this[methodName] = def[name];
+      setProperty(this, methodName, definedMethod);
       if (!nonIdentifierChars.test(methodName)) {
         const suffix = this.overridePromiseSuffix;
-        this[methodName + suffix] = this._promisifyMethod(def[name]);
+        setProperty(this, methodName + suffix, this._promisifyMethod(definedMethod));
       }
     }
     return def;
@@ -490,11 +492,11 @@ export class Client extends EventEmitter {
     if (this.httpHeaders === null) {
       headers = {};
     } else {
-      for (const header in this.httpHeaders) {
-        headers[header] = this.httpHeaders[header];
+      for (const header of Object.keys(this.httpHeaders || {})) {
+        setProperty(headers, header, this.httpHeaders[header]);
       }
-      for (const attr in extraHeaders) {
-        headers[attr] = extraHeaders[attr];
+      for (const attr of Object.keys(extraHeaders || {})) {
+        setProperty(headers, attr, extraHeaders[attr]);
       }
     }
 
