@@ -4,7 +4,7 @@
  */
 
 import * as req from 'axios';
-import { NtlmClient } from 'axios-ntlm';
+import { NtlmClient } from 'axios-ntlm2';
 import { randomUUID } from 'crypto';
 import debugBuilder from 'debug';
 import { ReadStream } from 'fs';
