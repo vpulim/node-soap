@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:tns="urn:example:service"
+    xmlns:ns="urn:example:widget"
+    xmlns:w="urn:example:widget">
+    <soap:Body>
+        <Create xmlns="urn:example:service">
+            <w:Widget xmlns:w="urn:example:widget">
+                <w:id>1</w:id>
+                <w:name>a</w:name>
+            </w:Widget>
+        </Create>
+    </soap:Body>
+</soap:Envelope>

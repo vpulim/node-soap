@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+    <soap:Body>
+        <CreateResponse xmlns="urn:example:service">
+            <status>OK</status>
+        </CreateResponse>
+    </soap:Body>
+</soap:Envelope>

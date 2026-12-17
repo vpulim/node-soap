@@ -901,7 +901,14 @@ export class WSDL {
                   if (elementQName.prefix === TNS_PREFIX) {
                     // Local element
                     childNsURI = childSchemaObject.$targetNamespace || childSchemaObject.targetNamespace;
-                    childNsPrefix = findPrefix(this.definitions.xmlns, childNsURI) || nsContext.registerNamespace(childNsURI);
+                    // Reuse the prefix of the enclosing element when it is bound to the same namespace
+                    // and is not ignored; otherwise prefer the prefix that the WSDL declares, then a generated one.
+                    // overrideRootElement.xmlnsAttributes replaces the root declarations, so the enclosing prefix
+                    // may not be declared in the output; do not reuse it in that case.
+                    const overridesRootXmlns = !!(this.options.overrideRootElement && this.options.overrideRootElement.xmlnsAttributes);
+                    const enclosingPrefix =
+                      !overridesRootXmlns && typeof nsPrefix === 'string' && nsPrefix && nsPrefix !== TNS_PREFIX && !this.isIgnoredNameSpace(nsPrefix) && nsContext.getNamespaceURI(nsPrefix) === childNsURI ? nsPrefix : undefined;
+                    childNsPrefix = enclosingPrefix || findPrefix(this.definitions.xmlns, childNsURI) || nsContext.registerNamespace(childNsURI);
                     if (this.isIgnoredNameSpace(childNsPrefix)) {
                       childNsPrefix = nsPrefix;
                     }

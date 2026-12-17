@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:s0="urn:example:service"
+    xmlns:tns="urn:example:service">
+    <soap:Body>
+        <tns:Create>
+            <s0:item xmlns:s0="urn:example:service">
+                <s0:x>1</s0:x>
+            </s0:item>
+        </tns:Create>
+    </soap:Body>
+</soap:Envelope>

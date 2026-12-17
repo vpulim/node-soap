@@ -3,6 +3,7 @@
 var path = require('path');
 var open_wsdl = require('../lib/wsdl').open_wsdl;
 var assert = require('assert');
+var sax = require('sax');
 
 describe(__filename, function () {
   it('should parse recursive elements', function (done) {
@@ -119,23 +120,14 @@ describe(__filename, function () {
       Expected XML:
       <msg:registerUserRequest xmlns:msg="http://test-soap.com/api/registration/messages"
           xmlns="http://test-soap.com/api/registration/messages">
-          <registrationMessages:id
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">
-              ID00000000000000000000000000000000</registrationMessages:id>
-          <registrationMessages:lastName
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">Doe</registrationMessages:lastName>
-          <registrationMessages:firstName
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">John</registrationMessages:firstName>
-          <registrationMessages:dateOfBirth
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">1970-01-01</registrationMessages:dateOfBirth>
-          <registrationMessages:correspondenceLanguage
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">ENG</registrationMessages:correspondenceLanguage>
-          <registrationMessages:emailAddress
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">jdoe@doe.com</registrationMessages:emailAddress>
-          <registrationMessages:lookupPermission
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">ALLOWED</registrationMessages:lookupPermission>
-          <registrationMessages:companyAddress
-              xmlns:registrationMessages="http://test-soap.com/api/registration/messages">
+          <msg:id>ID00000000000000000000000000000000</msg:id>
+          <msg:lastName>Doe</msg:lastName>
+          <msg:firstName>John</msg:firstName>
+          <msg:dateOfBirth>1970-01-01</msg:dateOfBirth>
+          <msg:correspondenceLanguage>ENG</msg:correspondenceLanguage>
+          <msg:emailAddress>jdoe@doe.com</msg:emailAddress>
+          <msg:lookupPermission>ALLOWED</msg:lookupPermission>
+          <msg:companyAddress>
               <ct:address xmlns:ct="http://test-soap.com/api/common/types">
                   <ct:streetName>Street</ct:streetName>
                   <ct:postalCode>Code</ct:postalCode>
@@ -143,13 +135,43 @@ describe(__filename, function () {
                   <ct:countryCode>US</ct:countryCode>
               </ct:address>
               <ct:companyName xmlns:ct="http://test-soap.com/api/common/types">ACME</ct:companyName>
-          </registrationMessages:companyAddress>
+          </msg:companyAddress>
       </msg:registerUserRequest>
       */
       assert.strictEqual(
         requestAsXML,
-        '<msg:registerUserRequest xmlns:msg="http://test-soap.com/api/registration/messages" xmlns="http://test-soap.com/api/registration/messages"><registrationMessages:id xmlns:registrationMessages="http://test-soap.com/api/registration/messages">ID00000000000000000000000000000000</registrationMessages:id><registrationMessages:lastName xmlns:registrationMessages="http://test-soap.com/api/registration/messages">Doe</registrationMessages:lastName><registrationMessages:firstName xmlns:registrationMessages="http://test-soap.com/api/registration/messages">John</registrationMessages:firstName><registrationMessages:dateOfBirth xmlns:registrationMessages="http://test-soap.com/api/registration/messages">1970-01-01</registrationMessages:dateOfBirth><registrationMessages:correspondenceLanguage xmlns:registrationMessages="http://test-soap.com/api/registration/messages">ENG</registrationMessages:correspondenceLanguage><registrationMessages:emailAddress xmlns:registrationMessages="http://test-soap.com/api/registration/messages">jdoe@doe.com</registrationMessages:emailAddress><registrationMessages:lookupPermission xmlns:registrationMessages="http://test-soap.com/api/registration/messages">ALLOWED</registrationMessages:lookupPermission><registrationMessages:companyAddress xmlns:registrationMessages="http://test-soap.com/api/registration/messages"><ct:address xmlns:ct="http://test-soap.com/api/common/types"><ct:streetName>Street</ct:streetName><ct:postalCode>Code</ct:postalCode><ct:city>City</ct:city><ct:countryCode>US</ct:countryCode></ct:address><ct:companyName xmlns:ct="http://test-soap.com/api/common/types">ACME</ct:companyName></registrationMessages:companyAddress></msg:registerUserRequest>',
+        '<msg:registerUserRequest xmlns:msg="http://test-soap.com/api/registration/messages" xmlns="http://test-soap.com/api/registration/messages"><msg:id>ID00000000000000000000000000000000</msg:id><msg:lastName>Doe</msg:lastName><msg:firstName>John</msg:firstName><msg:dateOfBirth>1970-01-01</msg:dateOfBirth><msg:correspondenceLanguage>ENG</msg:correspondenceLanguage><msg:emailAddress>jdoe@doe.com</msg:emailAddress><msg:lookupPermission>ALLOWED</msg:lookupPermission><msg:companyAddress><ct:address xmlns:ct="http://test-soap.com/api/common/types"><ct:streetName>Street</ct:streetName><ct:postalCode>Code</ct:postalCode><ct:city>City</ct:city><ct:countryCode>US</ct:countryCode></ct:address><ct:companyName xmlns:ct="http://test-soap.com/api/common/types">ACME</ct:companyName></msg:companyAddress></msg:registerUserRequest>',
       );
+
+      done();
+    });
+  });
+
+  it('should not reuse an undeclared root prefix when overrideRootElement.xmlnsAttributes is set', function (done) {
+    var messagesNs = 'http://test-soap.com/api/registration/messages';
+    var options = { overrideRootElement: { namespace: 'r', xmlnsAttributes: [{ name: 'xmlns:r', value: messagesNs }] } };
+    open_wsdl(path.resolve(__dirname, 'wsdl/complex/registration-common.wsdl'), options, function (err, def) {
+      if (err) {
+        return done(err);
+      }
+
+      var requestAsXML = def.objectToDocumentXML('registerUserRequest', { id: 'ID0', lastName: 'Doe' }, 'msg', messagesNs, 'registerUserRequest');
+
+      // The root does not declare xmlns:msg, so every prefix used by the children must be declared on them.
+      var parser = sax.parser(true, { xmlns: true });
+      var unbound = [];
+      parser.onopentag = function (tag) {
+        if (tag.prefix && !tag.uri) {
+          unbound.push(tag.name);
+        }
+      };
+      parser.onerror = function (e) {
+        unbound.push(e.message.split('\n')[0]);
+        parser.error = null;
+        parser.resume();
+      };
+      parser.write(requestAsXML).close();
+      assert.deepStrictEqual(unbound, [], requestAsXML);
 
       done();
     });

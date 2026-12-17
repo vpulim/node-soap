@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:s0="urn:example:service" xmlns:tns="urn:example:service" targetNamespace="urn:example:service">
+  <wsdl:types>
+    <xs:schema targetNamespace="urn:example:service">
+      <xs:element name="Create">
+        <xs:complexType><xs:sequence>
+          <xs:element name="item" form="qualified"><xs:complexType><xs:sequence><xs:element name="x" type="xs:string" form="qualified"/></xs:sequence></xs:complexType></xs:element>
+        </xs:sequence></xs:complexType>
+      </xs:element>
+      <xs:element name="CreateResponse"><xs:complexType><xs:sequence><xs:element name="status" type="xs:string"/></xs:sequence></xs:complexType></xs:element>
+    </xs:schema>
+  </wsdl:types>
+  <wsdl:message name="CreateRequest"><wsdl:part name="parameters" element="tns:Create"/></wsdl:message>
+  <wsdl:message name="CreateResponse"><wsdl:part name="parameters" element="tns:CreateResponse"/></wsdl:message>
+  <wsdl:portType name="P"><wsdl:operation name="Create"><wsdl:input message="tns:CreateRequest"/><wsdl:output message="tns:CreateResponse"/></wsdl:operation></wsdl:portType>
+  <wsdl:binding name="B" type="tns:P"><soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="Create"><soap:operation soapAction="a"/><wsdl:input><soap:body use="literal"/></wsdl:input><wsdl:output><soap:body use="literal"/></wsdl:output></wsdl:operation></wsdl:binding>
+  <wsdl:service name="S"><wsdl:port name="PP" binding="tns:B"><soap:address location="http://localhost:1/x"/></wsdl:port></wsdl:service>
+</wsdl:definitions>
