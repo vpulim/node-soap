@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/"
+             xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+             xmlns:xs="http://www.w3.org/2001/XMLSchema"
+             xmlns:tns="urn:example:service"
+             xmlns:ns="urn:example:widget"
+             targetNamespace="urn:example:service">
+  <types>
+    <xs:schema targetNamespace="urn:example:service" xmlns:w="urn:example:widget"
+               elementFormDefault="qualified">
+      <xs:import namespace="urn:example:widget"/>
+      <xs:element name="Create">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element ref="w:Widget"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="CreateResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="status" type="xs:string"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:schema>
+    <xs:schema targetNamespace="urn:example:widget" xmlns:w="urn:example:widget"
+               elementFormDefault="qualified">
+      <xs:element name="Widget">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="id" type="xs:string"/>
+            <xs:element name="name" type="xs:string"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:schema>
+  </types>
+  <message name="CreateRequest"><part name="parameters" element="tns:Create"/></message>
+  <message name="CreateResponse"><part name="parameters" element="tns:CreateResponse"/></message>
+  <portType name="WidgetPortType">
+    <operation name="Create">
+      <input message="tns:CreateRequest"/>
+      <output message="tns:CreateResponse"/>
+    </operation>
+  </portType>
+  <binding name="WidgetBinding" type="tns:WidgetPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="Create">
+      <soap:operation soapAction="urn:example:service#Create"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+  </binding>
+  <service name="WidgetService">
+    <port name="WidgetPort" binding="tns:WidgetBinding">
+      <soap:address location="http://localhost:8080/widget"/>
+    </port>
+  </service>
+</definitions>

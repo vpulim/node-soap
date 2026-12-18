@@ -1,0 +1,18 @@
+{
+  "Widget": {
+    "id": "1",
+    "part": {
+      "attributes": {
+        "xsi_type": {
+          "type": "PartType",
+          "xmlns": "urn:example:widget",
+          "namespace": "ext"
+        }
+      },
+      "code": "c"
+    },
+    "part2": {
+      "code": "d"
+    }
+  }
+}
