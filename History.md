@@ -1,3 +1,15 @@
+# 1.15.0 / 2026-12-19
+
+- [ENHANCEMENT] Add NTLMv2 `forceNtlmV2` and `channelBinding` options and fix the NTLMv1 handshake (#1551)
+- [ENHANCEMENT] Replace `axios-ntlm` with `axios-ntlm2` (#1536)
+- [SECURITY] Limit buffered request bodies to prevent gzip decompression DoS, with a configurable `maxRequestBodyBytes` option (#1541)
+- [FIX] Fix performance regression and heap memory usage introduced in 1.14.2 (#1546)
+- [FIX] Reuse the enclosing element's namespace prefix for local elements (#1550)
+- [MAINTENANCE] Bump semver peer dependency to 6.3.2 (#1552)
+- [MAINTENANCE] Bump actions/setup-node from 7.1.0 to 7.2.0 (#1548)
+- [MAINTENANCE] Bump minimatch, glob, cross-spawn, TypeDoc, Mocha and ESLint (#1547)
+- [MAINTENANCE] Repair skipped tests and refresh expired certificates and test fixtures (#1529)
+
 # 1.14.2 / 2026-11-29
 
 - [SECURITY] Fix prototype pollution and unsafe property lookups (#1545)
