@@ -1396,6 +1396,16 @@ var loginData = { username: 'username', password: 'password', domain: 'domain', 
 client.setSecurity(new soap.NTLMSecurity(loginData));
 ```
 
+NTLMv2 is used automatically when the server advertises it. The JSON object also accepts these [axios-ntlm2](https://www.npmjs.com/package/axios-ntlm2) options:
+
+- `forceNtlmV2`: send an NTLMv2 response even if the server does not advertise it; needed by some domain controllers with a strict `LmCompatibilityLevel`.
+- `channelBinding`: send a TLS channel binding token (Extended Protection for Authentication). Only enable it for HTTPS servers that require EPA.
+
+```javascript
+var loginData = { username: 'username', password: 'password', domain: 'domain', forceNtlmV2: true, channelBinding: true };
+client.setSecurity(new soap.NTLMSecurity(loginData));
+```
+
 # Handling XML Attributes, Value and XML (wsdlOptions).
 
 Sometimes it is necessary to override the default behaviour of `node-soap` in order to deal with the special requirements
