@@ -676,7 +676,7 @@ export class WSDL {
           if (typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, this.options.attributesKey)) {
             const attrs = value[this.options.attributesKey];
             for (const n of Object.keys(attrs)) {
-              attributes.push(' ' + n + '=' + '"' + attrs[n] + '"');
+              attributes.push(' ' + n + '=' + '"' + xmlEscape(attrs[n]) + '"');
             }
           }
           parts.push(['<', prefixedKey].concat(attributes).concat('>').join(''));
