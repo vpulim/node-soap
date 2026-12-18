@@ -69,6 +69,18 @@ describe('NTLM requests', function () {
     new HttpClient().request(url, '<request/>', callback, {}, options);
   }
 
+  it('should send an NTLMv1 response when the server does not advertise NTLMv2', function (done) {
+    request({}, function (err) {
+      try {
+        assert.ifError(err);
+        assert.deepStrictEqual(ntResponseLengths, [24]);
+        done();
+      } catch (e) {
+        done(e);
+      }
+    });
+  });
+
   it('should pass forceNtlmV2 to the NTLM client', function (done) {
     request({ forceNtlmV2: true }, function (err) {
       try {
