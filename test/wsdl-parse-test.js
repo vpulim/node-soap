@@ -177,6 +177,27 @@ describe(__filename, function () {
     });
   });
 
+  it('should reuse a root prefix explicitly declared by overrideRootElement.xmlnsAttributes', function (done) {
+    var messagesNs = 'http://test-soap.com/api/registration/messages';
+    var options = {
+      overrideRootElement: {
+        namespace: 'msg',
+        xmlnsAttributes: [{ name: 'xmlns:msg', value: messagesNs }],
+      },
+    };
+    open_wsdl(path.resolve(__dirname, 'wsdl/complex/registration-common.wsdl'), options, function (err, def) {
+      if (err) {
+        return done(err);
+      }
+
+      var requestAsXML = def.objectToDocumentXML('registerUserRequest', { id: 'ID0', lastName: 'Doe' }, 'msg', messagesNs, 'registerUserRequest');
+
+      assert.strictEqual(requestAsXML, '<msg:registerUserRequest xmlns:msg="http://test-soap.com/api/registration/messages"><msg:id>ID0</msg:id><msg:lastName>Doe</msg:lastName></msg:registerUserRequest>');
+
+      done();
+    });
+  });
+
   it('should parse complex wsdls with mixed choice and minOccurs maxOccurs with specified arrayWithChoiceTag tag key', function (done) {
     open_wsdl(
       path.resolve(__dirname, 'wsdl/complex/mixed-sequence.wsdl'),
