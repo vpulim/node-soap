@@ -223,6 +223,8 @@ export class HttpClient implements IHttpClient {
           password: exoptions.password,
           workstation: exoptions.workstation || '',
           domain: exoptions.domain || '',
+          forceNtlmV2: exoptions.forceNtlmV2,
+          channelBinding: exoptions.channelBinding,
         },
         // Change wanted in the OG PR:
         //{ httpAgent: exoptions.httpAgent, httpsAgent: exoptions.httpsAgent },
