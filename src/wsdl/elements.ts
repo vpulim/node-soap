@@ -1,13 +1,13 @@
 import { ok as assert } from 'assert';
 import debugBuilder from 'debug';
 import { IWsdlBaseOptions } from '../types';
-import { defaults, defaultsDeep, hasOwn, merge, pickBy, setProperty, splitQName, TNS_PREFIX } from '../utils';
+import { createNullObject, defaults, defaultsDeep, hasOwn, merge, pickBy, setProperty, splitQName, TNS_PREFIX } from '../utils';
 
 const debug = debugBuilder('node-soap');
 
 const Primitives: {
   [type: string]: number;
-} = Object.assign(Object.create(null), {
+} = Object.assign(createNullObject(), {
   string: 1,
   boolean: 1,
   decimal: 1,
@@ -81,8 +81,8 @@ export class Element {
     this.prefix = parts.prefix;
     this.name = parts.name;
     this.children = [];
-    this.xmlns = Object.create(null);
-    this.schemaXmlns = Object.create(null);
+    this.xmlns = createNullObject();
+    this.schemaXmlns = createNullObject();
 
     this._initializeOptions(options);
 
@@ -830,10 +830,10 @@ export interface IInclude {
 
 export class SchemaElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['complexType', 'element', 'group', 'import', 'include', 'simpleType']);
-  public complexTypes: { [name: string]: ComplexTypeElement } = Object.create(null);
-  public groups: { [name: string]: GroupElement } = Object.create(null);
-  public types: { [name: string]: SimpleTypeElement } = Object.create(null);
-  public elements: { [name: string]: ElementElement } = Object.create(null);
+  public complexTypes: { [name: string]: ComplexTypeElement } = createNullObject();
+  public groups: { [name: string]: GroupElement } = createNullObject();
+  public types: { [name: string]: SimpleTypeElement } = createNullObject();
+  public elements: { [name: string]: ElementElement } = createNullObject();
   public includes: IInclude[] = [];
   public $elementFormDefault;
 
@@ -885,7 +885,7 @@ export class SchemaElement extends Element {
 
 export class TypesElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['documentation', 'schema']);
-  public schemas: { [name: string]: SchemaElement } = Object.create(null);
+  public schemas: { [name: string]: SchemaElement } = createNullObject();
 
   // fix#325
   public addChild(child) {
@@ -970,7 +970,7 @@ export class PortTypeElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['documentation', 'operation']);
   public methods: {
     [name: string]: OperationElement;
-  } = Object.create(null);
+  } = createNullObject();
 
   public postProcess(definitions: DefinitionsElement) {
     const children = this.children;
@@ -1014,7 +1014,7 @@ export class BindingElement extends Element {
   public topElements?: ITopElements;
   public transport = '';
   public style = '';
-  public methods: { [name: string]: OperationElement } = Object.create(null);
+  public methods: { [name: string]: OperationElement } = createNullObject();
   public $type?: string;
 
   public addChild(child) {
@@ -1087,7 +1087,7 @@ export interface IPort {
 
 export class ServiceElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['documentation', 'port']);
-  public ports: { [name: string]: IPort } = Object.create(null);
+  public ports: { [name: string]: IPort } = createNullObject();
 
   public postProcess(definitions: DefinitionsElement) {
     const children = this.children;
@@ -1127,10 +1127,10 @@ export class ServiceElement extends Element {
 export class DefinitionsElement extends Element {
   public readonly allowedChildren = buildAllowedChildren(['binding', 'documentation', 'import', 'message', 'portType', 'service', 'types']);
   public complexTypes;
-  public messages: { [name: string]: MessageElement } = Object.create(null);
-  public portTypes: { [name: string]: PortTypeElement } = Object.create(null);
-  public bindings: { [name: string]: BindingElement } = Object.create(null);
-  public services: { [name: string]: ServiceElement } = Object.create(null);
+  public messages: { [name: string]: MessageElement } = createNullObject();
+  public portTypes: { [name: string]: PortTypeElement } = createNullObject();
+  public bindings: { [name: string]: BindingElement } = createNullObject();
+  public services: { [name: string]: ServiceElement } = createNullObject();
   public schemas: { [name: string]: SchemaElement } = createDictionary();
   public descriptions: {
     types: {
@@ -1140,8 +1140,8 @@ export class DefinitionsElement extends Element {
       [key: string]: Element;
     };
   } = {
-    types: Object.create(null),
-    elements: Object.create(null),
+    types: createNullObject(),
+    elements: createNullObject(),
   };
 
   public init() {
@@ -1193,7 +1193,7 @@ export class ImportElement extends Element {
 
 const ElementTypeMap: {
   [k: string]: typeof Element;
-} = Object.assign(Object.create(null), {
+} = Object.assign(createNullObject(), {
   all: AllElement,
   any: AnyElement,
   binding: BindingElement,
@@ -1227,7 +1227,7 @@ const ElementTypeMap: {
 });
 
 function buildAllowedChildren(elementList: string[]): { [k: string]: typeof Element } {
-  const rtn = Object.create(null);
+  const rtn = createNullObject();
   for (const element of elementList) {
     rtn[element.replace(/^_/, '')] = ElementTypeMap[element] || Element;
   }
@@ -1236,7 +1236,7 @@ function buildAllowedChildren(elementList: string[]): { [k: string]: typeof Elem
 }
 
 function createDictionary<T>(): { [key: string]: T } {
-  const dictionary = Object.create(null);
+  const dictionary = createNullObject();
   Object.defineProperty(dictionary, 'hasOwnProperty', {
     configurable: true,
     value: Object.prototype.hasOwnProperty,

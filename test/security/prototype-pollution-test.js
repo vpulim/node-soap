@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const soap = require('../..');
-const { merge, wsdlCacheSingleton } = require('../../lib/utils');
+const { createNullObject, merge, wsdlCacheSingleton } = require('../../lib/utils');
 
 describe('prototype pollution protections', () => {
   it('merges reserved property names without changing Object.prototype', () => {
@@ -77,5 +77,18 @@ describe('prototype pollution protections', () => {
     assert.deepStrictEqual(wsdlCacheSingleton.get('__proto__'), { cached: true });
     assert.strictEqual(Object.prototype.cached, undefined);
     wsdlCacheSingleton.clear();
+  });
+
+  it('creates prototype-free maps that stay out of V8 dictionary mode', () => {
+    require('v8').setFlagsFromString('--allow-natives-syntax');
+    const hasFastProperties = new Function('o', 'return %HasFastProperties(o)');
+
+    const map = createNullObject();
+    map.tns = 'urn:example';
+
+    assert.strictEqual(Object.getPrototypeOf(map), null);
+    assert.strictEqual(map.constructor, undefined);
+    assert.strictEqual(hasFastProperties(map), true);
+    assert.strictEqual(hasFastProperties(Object.create(null)), false);
   });
 });

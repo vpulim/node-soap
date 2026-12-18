@@ -8,7 +8,7 @@
 import { ok as assert } from 'assert';
 import debugBuilder from 'debug';
 import * as fs from 'fs';
-import { hasOwn, isPlainObject, mergeWith, setProperty } from '../utils';
+import { createNullObject, hasOwn, isPlainObject, mergeWith, setProperty } from '../utils';
 import * as path from 'path';
 import * as sax from 'sax';
 import { HttpClient } from '../http';
@@ -117,7 +117,7 @@ export class WSDL {
               binding.style = 'document';
             }
             const methods = binding.methods;
-            const topEls: elements.ITopElements = (binding.topElements = Object.create(null));
+            const topEls: elements.ITopElements = (binding.topElements = createNullObject());
             for (const methodName in methods) {
               if ((methods[methodName].style || binding.style) !== 'document') {
                 continue;
@@ -208,9 +208,9 @@ export class WSDL {
     const stack: any[] = [{ name: null, object: root, schema: schema }];
     const xsiPrefixes: Map<any, any> = new Map();
     const acceptedEnvelopeURIs = this.options.wsdl_options?.acceptedEnvelopeURIs ?? DEFAULT_ENVELOPE_URIS;
-    const xmlns: any = Object.create(null);
+    const xmlns: any = createNullObject();
 
-    const refs = Object.create(null);
+    const refs = createNullObject();
 
     p.onopentag = (node) => {
       const nsName = node.name;
@@ -1401,8 +1401,8 @@ export class WSDL {
   private _fromXML(xml: string): void {
     this.definitions = this._parse(xml);
     this.definitions.descriptions = {
-      types: Object.create(null),
-      elements: Object.create(null),
+      types: createNullObject(),
+      elements: createNullObject(),
     };
     this.xml = xml;
   }
