@@ -15,9 +15,9 @@ describe('XML attribute escaping', function () {
     soap.createClient(__dirname + '/wsdl/default_namespace.wsdl', function (err, client) {
       assert.ok(client);
       captureRequests(client);
-      client.addBodyAttribute({ id: 'a"b&c<d', note: 'x\ty' });
+      client.addBodyAttribute({ id: 'a"b&c<d>e\'f', note: 'x\ty\r\nz', cdata: '<![CDATA[x]]>' });
       client.MyOperation({}, function () {
-        assert.ok(client.lastRequest.indexOf('<soap:Body id="a&quot;b&amp;c&lt;d" note="x&#x9;y">') !== -1, client.lastRequest);
+        assert.ok(client.lastRequest.indexOf('<soap:Body id="a&quot;b&amp;c&lt;d&gt;e&apos;f" note="x&#x9;y&#xD;&#xA;z" cdata="&lt;![CDATA[x]]&gt;">') !== -1, client.lastRequest);
         done();
       });
     });
@@ -39,8 +39,8 @@ describe('XML attribute escaping', function () {
     soap.createClient(__dirname + '/wsdl/rpcexample.wsdl', function (err, client) {
       assert.ok(client);
       captureRequests(client);
-      client.pullFile({ item: { attributes: { id: 'a"b&c' }, $value: 'v' } }, function () {
-        assert.ok(client.lastRequest.indexOf('<item id="a&quot;b&amp;c">v</item>') !== -1, client.lastRequest);
+      client.pullFile({ item: { attributes: { id: 'a"b&c<d>e\'f', cdata: '<![CDATA[x]]>', xsi_type: { type: 'Ty', xmlns: 'urn:test' } }, $value: 'v' } }, function () {
+        assert.ok(client.lastRequest.indexOf('<item id="a&quot;b&amp;c&lt;d&gt;e&apos;f" cdata="&lt;![CDATA[x]]&gt;" xsi:type="ns1:Ty" xmlns:ns1="urn:test">v</item>') !== -1, client.lastRequest);
         done();
       });
     });

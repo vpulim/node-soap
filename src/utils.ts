@@ -215,16 +215,24 @@ export function splitQName<T>(nsName: T) {
   };
 }
 
+function xmlEscapeString(obj: string) {
+  return obj.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\t/g, '&#x9;').replace(/\r/g, '&#xD;').replace(/\n/g, '&#xA;');
+}
+
 export function xmlEscape(obj) {
   if (typeof obj === 'string') {
     if (obj.substr(0, 9) === '<![CDATA[' && obj.substr(-3) === ']]>') {
       return obj;
     }
     // https://github.com/vpulim/node-soap/issues/1510
-    return obj.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\t/g, '&#x9;').replace(/\r/g, '&#xD;').replace(/\n/g, '&#xA;');
+    return xmlEscapeString(obj);
   }
 
   return obj;
+}
+
+export function xmlAttributeEscape(obj) {
+  return typeof obj === 'string' ? xmlEscapeString(obj) : obj;
 }
 
 export function parseMTOMResp(payload: Buffer, boundary: string, callback: (err?: Error, resp?: IMTOMAttachments) => void) {
