@@ -9,9 +9,8 @@ import { randomUUID } from 'crypto';
 import debugBuilder from 'debug';
 import { EventEmitter } from 'events';
 import { HttpClient } from './http';
-import { hasOwn, setProperty } from './utils';
 import { IHeaders, IHttpClient, IMTOMAttachments, IOptions, ISecurity, SoapMethod, SoapMethodAsync } from './types';
-import { findPrefix, isObject, once, streamToText } from './utils';
+import { findPrefix, hasOwn, isObject, once, setProperty, streamToText, xmlAttributeEscape } from './utils';
 import { WSDL } from './wsdl';
 import { IPort, OperationElement, ServiceElement } from './wsdl/elements';
 
@@ -125,7 +124,7 @@ export class Client extends EventEmitter {
     if (typeof bodyAttribute === 'object') {
       let composition = '';
       Object.getOwnPropertyNames(bodyAttribute).forEach((prop) => {
-        composition += ' ' + prop + '="' + bodyAttribute[prop] + '"';
+        composition += ' ' + prop + '="' + xmlAttributeEscape(bodyAttribute[prop]) + '"';
       });
       bodyAttribute = composition;
     }

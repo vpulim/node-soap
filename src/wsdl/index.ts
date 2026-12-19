@@ -14,7 +14,7 @@ import * as sax from 'sax';
 import { HttpClient } from '../http';
 import { NamespaceContext } from '../nscontext';
 import { IOptions } from '../types';
-import { findPrefix, splitQName, stripBom, TNS_PREFIX, xmlEscape } from '../utils';
+import { findPrefix, splitQName, stripBom, TNS_PREFIX, xmlAttributeEscape, xmlEscape } from '../utils';
 import * as elements from './elements';
 
 const debug = debugBuilder('node-soap');
@@ -674,10 +674,7 @@ export class WSDL {
           const prefixedKey = (isParts ? '' : nsPrefix) + key;
           const attributes = [];
           if (typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, this.options.attributesKey)) {
-            const attrs = value[this.options.attributesKey];
-            for (const n of Object.keys(attrs)) {
-              attributes.push(' ' + n + '=' + '"' + attrs[n] + '"');
-            }
+            attributes.push(this.processAttributes(value, new NamespaceContext()));
           }
           parts.push(['<', prefixedKey].concat(attributes).concat('>').join(''));
           parts.push(typeof value === 'object' ? this.objectToXML(value, key, nsPrefix, nsURI) : xmlEscape(value));
@@ -1066,13 +1063,13 @@ export class WSDL {
         if (v.prefix) {
           name = `${v.prefix}:${name}`;
         }
-        attr += ` xsi:type="${name}"`;
+        attr += ` xsi:type="${xmlAttributeEscape(name)}"`;
         if (v.xmlns) {
-          attr += ` xmlns:${v.prefix}="${v.xmlns}"`;
+          attr += ` xmlns:${v.prefix}="${xmlAttributeEscape(v.xmlns)}"`;
         }
       } else {
         // https://github.com/vpulim/node-soap/issues/1510
-        attr += ` ${k}="${xmlEscape(v)}"`;
+        attr += ` ${k}="${xmlAttributeEscape(v)}"`;
       }
     });
 
