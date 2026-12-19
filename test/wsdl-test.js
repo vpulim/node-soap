@@ -2,6 +2,7 @@
 
 var fs = require('fs'),
   path = require('path'),
+  http = require('http'),
   soap = require('..'),
   WSDL = require('../lib/wsdl').WSDL,
   assert = require('assert'),
@@ -102,6 +103,153 @@ describe('WSDL Parser (strict)', () => {
       assert.notEqual(err, null);
       assert.equal(err.message, 'user error');
       done();
+    });
+  });
+
+  it('should pass each relative WSDL redirect target to overrideImportLocation and continue loading', (done) => {
+    const subWsdl = fs.readFileSync(__dirname + '/wsdl/wsdlImport/sub.wsdl', 'utf8');
+    const xsd = fs.readFileSync(__dirname + '/wsdl/wsdlImport/xsd.xsd', 'utf8');
+    const redirectLocations = [];
+    const requestedLocations = [];
+    const server = http.createServer((req, res) => {
+      requestedLocations.push(`redirect-server:${req.url}`);
+      if (req.url === '/imports/start.wsdl') {
+        res.writeHead(302, { Location: '../redirected/sub.wsdl' });
+        return res.end();
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    const rewrittenServer = http.createServer((req, res) => {
+      requestedLocations.push(`rewritten-server:${req.url}`);
+      if (req.url === '/rewritten/sub.wsdl') {
+        return res.end(subWsdl);
+      }
+      if (req.url === '/rewritten/xsd.xsd') {
+        return res.end(xsd);
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+      rewrittenServer.listen(0, '127.0.0.1', () => {
+        const rewrittenAddress = rewrittenServer.address();
+        const rewrittenBaseUrl = `http://127.0.0.1:${rewrittenAddress.port}`;
+        const originalImport = path.resolve(__dirname + '/wsdl/wsdlImport/sub.wsdl');
+        const options = {
+          disableCache: true,
+          wsdl_options: {
+            overrideImportLocation: (location, parent, include) => {
+              if (include === 'sub.wsdl' && parent.endsWith('main.wsdl')) {
+                redirectLocations.push(location);
+                return `${baseUrl}/imports/start.wsdl`;
+              }
+              if (include === '../redirected/sub.wsdl') {
+                redirectLocations.push(location);
+                return `${rewrittenBaseUrl}/rewritten/sub.wsdl`;
+              }
+              if (include === './xsd.xsd') {
+                return `${rewrittenBaseUrl}/rewritten/xsd.xsd`;
+              }
+              return location;
+            },
+          },
+        };
+
+        soap.createClient(__dirname + '/wsdl/wsdlImport/main.wsdl', options, (err, client) => {
+          rewrittenServer.close(() => {
+            server.close(() => {
+              assert.ifError(err);
+              assert.equal(client.getLatestVersion instanceof Function, true);
+              assert.deepEqual(redirectLocations, [originalImport, `${baseUrl}/redirected/sub.wsdl`]);
+              assert.deepEqual(requestedLocations, ['redirect-server:/imports/start.wsdl', 'rewritten-server:/rewritten/sub.wsdl', 'rewritten-server:/rewritten/xsd.xsd']);
+              done();
+            });
+          });
+        });
+      });
+    });
+  });
+
+  it('should continue following relative WSDL redirects without overrideImportLocation', (done) => {
+    const mainWsdl = fs.readFileSync(__dirname + '/wsdl/wsdlImport/main.wsdl', 'utf8');
+    const subWsdl = fs.readFileSync(__dirname + '/wsdl/wsdlImport/sub.wsdl', 'utf8');
+    const xsd = fs.readFileSync(__dirname + '/wsdl/wsdlImport/xsd.xsd', 'utf8');
+    const requestedUrls = [];
+    const server = http.createServer((req, res) => {
+      requestedUrls.push(req.url);
+      if (req.url === '/main.wsdl') {
+        return res.end(mainWsdl);
+      }
+      if (req.url === '/sub.wsdl') {
+        res.writeHead(302, { Location: 'types/sub.wsdl' });
+        return res.end();
+      }
+      if (req.url === '/types/sub.wsdl') {
+        return res.end(subWsdl);
+      }
+      if (req.url === '/xsd.xsd') {
+        return res.end(xsd);
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const wsdlUrl = `http://127.0.0.1:${address.port}/main.wsdl`;
+      const options = { disableCache: true };
+
+      soap.createClient(wsdlUrl, options, (err, client) => {
+        server.close(() => {
+          assert.ifError(err);
+          assert.equal(client.getLatestVersion instanceof Function, true);
+          assert.deepEqual(requestedUrls, ['/main.wsdl', '/sub.wsdl', '/types/sub.wsdl', '/xsd.xsd']);
+          done();
+        });
+      });
+    });
+  });
+
+  it('should stop before requesting a WSDL redirect rejected by overrideImportLocation', (done) => {
+    let redirectedRequestMade = false;
+    const server = http.createServer((req, res) => {
+      if (req.url === '/imports/start.wsdl') {
+        res.writeHead(302, { Location: '/internal/sub.wsdl' });
+        return res.end();
+      }
+      redirectedRequestMade = true;
+      res.end('should not be requested');
+    });
+
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+      const options = {
+        disableCache: true,
+        wsdl_options: {
+          overrideImportLocation: (location, parent, include) => {
+            if (include === 'sub.wsdl' && parent.endsWith('main.wsdl')) {
+              return `${baseUrl}/imports/start.wsdl`;
+            }
+            if (location === `${baseUrl}/internal/sub.wsdl`) {
+              throw new Error('redirect rejected');
+            }
+            return location;
+          },
+        },
+      };
+
+      soap.createClient(__dirname + '/wsdl/wsdlImport/main.wsdl', options, (err) => {
+        server.close(() => {
+          assert.match(err.message, /redirect rejected/);
+          assert.equal(redirectedRequestMade, false);
+          done();
+        });
+      });
     });
   });
 
