@@ -1565,6 +1565,7 @@ soap.createClient(__dirname+'/wsdl/fixedPath/netsuite.wsdl', options, function(e
 ## Overriding import locations
 
 You can override the URIs or paths of imports in the WSDL by specifying a `overrideImportLocation` function in the WSDL options.
+For HTTP imports, the function is also called for each redirect target before that target is requested. This allows the function to continue rewriting locations or reject a redirect by throwing an error. Redirects retain their normal behavior when this option is not provided.
 
 ```javascript
 const options ={

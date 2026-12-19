@@ -21,6 +21,7 @@ const debug = debugBuilder('node-soap');
 
 const XSI_URI = 'http://www.w3.org/2001/XMLSchema-instance';
 const DEFAULT_ENVELOPE_URIS = ['http://schemas.xmlsoap.org/soap/envelope/', 'http://www.w3.org/2003/05/soap-envelope'];
+const IMPORT_REDIRECT_POLICY = Symbol('node-soap.importRedirectPolicy');
 
 export function trim(text) {
   return text.trim();
@@ -1319,6 +1320,8 @@ export class WSDL {
       } catch (e) {
         return callback(e);
       }
+
+      options.wsdl_options = this._protectImportRedirects(options.wsdl_options, this.options.wsdl_options.overrideImportLocation, options);
     }
 
     open_wsdl_recursive(includePath, options, (err, wsdl) => {
@@ -1340,6 +1343,64 @@ export class WSDL {
         callback(err);
       });
     });
+  }
+
+  private _setRedirectLocation(redirectOptions: Record<string, any>, location: string): void {
+    const redirectUrl = new URL(location, redirectOptions.href);
+    if (redirectUrl.protocol !== 'http:' && redirectUrl.protocol !== 'https:') {
+      throw new Error(`Redirected WSDL import must use HTTP or HTTPS: ${redirectUrl.href}`);
+    }
+
+    Object.assign(redirectOptions, {
+      auth: redirectUrl.username ? `${decodeURIComponent(redirectUrl.username)}:${decodeURIComponent(redirectUrl.password)}` : undefined,
+      host: redirectUrl.host,
+      hostname: redirectUrl.hostname.startsWith('[') ? redirectUrl.hostname.slice(1, -1) : redirectUrl.hostname,
+      href: redirectUrl.href,
+      path: redirectUrl.pathname + redirectUrl.search,
+      pathname: redirectUrl.pathname,
+      port: redirectUrl.port ? Number(redirectUrl.port) : '',
+      protocol: redirectUrl.protocol,
+      query: null,
+      search: redirectUrl.search,
+    });
+  }
+
+  private _protectImportRedirects(wsdlOptions: Record<string, any>, overrideImportLocation: (location: string, parent: string, include: string, options: IOptions) => string, options: IOptions): Record<string, any> {
+    const protectedOptions: any = Object.assign({}, wsdlOptions);
+    const existingPolicy = protectedOptions[IMPORT_REDIRECT_POLICY];
+    const existingBeforeRedirect = existingPolicy ? existingPolicy.beforeRedirect : protectedOptions.beforeRedirect;
+
+    protectedOptions[IMPORT_REDIRECT_POLICY] = { beforeRedirect: existingBeforeRedirect };
+    protectedOptions.beforeRedirect = (redirectOptions, responseDetails, requestDetails) => {
+      const locationHeader = Object.keys(responseDetails.headers || {}).find((header) => header.toLowerCase() === 'location');
+      const suppliedLocation = locationHeader ? responseDetails.headers[locationHeader] : redirectOptions.href;
+      const requestedLocation = overrideImportLocation(redirectOptions.href, requestDetails.url, suppliedLocation, options);
+
+      if (typeof requestedLocation !== 'string') {
+        throw new Error('overrideImportLocation must return a string for redirected WSDL imports');
+      }
+
+      const previousOrigin = new URL(requestDetails.url).origin;
+      const redirectedLocation = new URL(requestedLocation, redirectOptions.href);
+      if (redirectedLocation.origin !== previousOrigin) {
+        redirectOptions.auth = undefined;
+        for (const header of Object.keys(redirectOptions.headers || {})) {
+          if (/^(authorization|cookie|proxy-authorization)$/i.test(header)) {
+            delete redirectOptions.headers[header];
+          }
+        }
+      }
+
+      if (redirectedLocation.href !== redirectOptions.href) {
+        this._setRedirectLocation(redirectOptions, redirectedLocation.href);
+      }
+
+      if (typeof existingBeforeRedirect === 'function') {
+        existingBeforeRedirect(redirectOptions, responseDetails, requestDetails);
+      }
+    };
+
+    return protectedOptions;
   }
 
   private _parse(xml): elements.DefinitionsElement {
