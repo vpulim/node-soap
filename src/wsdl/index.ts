@@ -501,11 +501,9 @@ export class WSDL {
             text = originalText;
           }
           // handle string or other types
-          if (typeof top.object !== 'string') {
-            value = text;
-          } else {
-            value = top.object + text;
-          }
+          // sax can emit the text of one element in several pieces, so append to the text already stored
+          const previous = getOwn(top.object, this.options.attributesKey) ? getOwn(top.object, this.options.valueKey) : top.object;
+          value = typeof previous === 'string' ? previous + text : text;
         }
       }
 

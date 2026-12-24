@@ -1,0 +1,12 @@
+{
+  "DummyResult": {
+    "DummyList": {
+      "DummyElement": {
+        "attributes": {
+          "language": "en-US"
+        },
+        "$value": "if (a[b[0]]> 1) return;"
+      }
+    }
+  }
+}

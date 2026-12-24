@@ -42,6 +42,20 @@ describe('WSDL Parser (strict)', () => {
     assert.deepStrictEqual(parsed, { Envelope: null });
   });
 
+  it('should keep all the text of an element with attributes when sax emits it in several pieces', async () => {
+    const client = await soap.createClientAsync(__dirname + '/wsdl/default_namespace.wsdl');
+    const text = 'x'.repeat(200 * 1024);
+    const xml = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header><Data id="1">${text}</Data></soap:Header></soap:Envelope>`;
+    const chunks = xml.match(/[^]{1,16384}/g);
+
+    const parsed = await new Promise((resolve, reject) => {
+      client.wsdl.xmlToObject(require('stream').Readable.from(chunks), (err, result) => (err ? reject(err) : resolve(result)));
+    });
+    assert.deepStrictEqual(parsed.Header.Data.attributes, { id: '1' });
+    assert.strictEqual(parsed.Header.Data.$value.length, text.length);
+    assert.strictEqual(parsed.Header.Data.$value, text);
+  });
+
   it('should catch incorrect wsdl', (done) => {
     soap.createClient(__dirname + '/wsdl/bad2.txt', { strict: true }, function (err) {
       assert.notEqual(err, null);
