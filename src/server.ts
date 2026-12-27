@@ -161,7 +161,7 @@ export class Server extends EventEmitter {
     if (typeof path === 'string' && path[path.length - 1] !== '/') {
       path += '/';
     } else if (path instanceof RegExp && path.source[path.source.length - 1] !== '/') {
-      path = new RegExp(path.source + '(?:\\/|)');
+      path = new RegExp(path.source + '(?:\\/|)', path.flags);
     }
     wsdl.onReady((err) => {
       if (!server) {
@@ -195,7 +195,8 @@ export class Server extends EventEmitter {
           if (reqPath[reqPath.length - 1] !== '/') {
             reqPath += '/';
           }
-          if (path === reqPath || (path instanceof RegExp && reqPath.match(path))) {
+          // A RegExp can end with `$`, so try the path without the trailing slash too
+          if (path === reqPath || (path instanceof RegExp && (reqPath.search(path) !== -1 || reqPath.slice(0, -1).search(path) !== -1))) {
             this._requestListener(req, res);
           } else {
             for (let i = 0, len = listeners.length; i < len; i++) {
