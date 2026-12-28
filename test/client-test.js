@@ -2269,6 +2269,48 @@ describe('Client using stream and returnSaxStream', () => {
   });
 });
 
+describe('Client using stream and a rejected response', () => {
+  let server = null;
+  const fault = '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><soap:Fault><faultcode>soap:Server</faultcode><faultstring>é failed</faultstring></soap:Fault></soap:Body></soap:Envelope>';
+
+  before(function (done) {
+    server = http
+      .createServer(function (req, res) {
+        const body = Buffer.from(fault);
+        const middle = body.indexOf('é') + 1;
+        res.statusCode = 500;
+        res.write(body.subarray(0, middle));
+        setTimeout(() => res.end(body.subarray(middle)), 50);
+      })
+      .listen(0, '127.0.0.1', done);
+  });
+
+  after(function (done) {
+    server.close(done);
+  });
+
+  it('should return the whole body of the error', (done) => {
+    soap.createClient(
+      __dirname + '/wsdl/default_namespace.wsdl',
+      { stream: true },
+      (err, client) => {
+        assert.ifError(err);
+
+        client.MyOperation(
+          {},
+          (err) => {
+            assert.strictEqual(err.response.status, 500);
+            assert.strictEqual(err.response.data, fault);
+            done();
+          },
+          { validateStatus: (status) => status === 200 },
+        );
+      },
+      'http://127.0.0.1:' + server.address().port,
+    );
+  });
+});
+
 describe('Client posting complex body', () => {
   let server = null;
   let hostname = '127.0.0.1';

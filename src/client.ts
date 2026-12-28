@@ -519,11 +519,16 @@ export class Client extends EventEmitter {
         if (this.returnSaxStream || !err.response || !err.response.data) {
           callback(err, undefined, undefined, undefined, xml);
         } else {
-          err.response.data.on('close', () => {
+          const errorStream = err.response.data;
+          const chunks: Buffer[] = [];
+          errorStream.on('close', () => {
+            if (chunks.length > 0) {
+              err.response.data = Buffer.concat(chunks).toString();
+            }
             callback(err, undefined, undefined, undefined, xml);
           });
-          err.response.data.on('data', (e) => {
-            err.response.data = e.toString();
+          errorStream.on('data', (chunk) => {
+            chunks.push(Buffer.from(chunk));
           });
         }
       };
