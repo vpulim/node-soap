@@ -718,6 +718,29 @@ describe('SOAP Server with Options', function () {
     });
   });
 
+  [
+    { path: /^\/stockquote$/, url: '/stockquote', matches: true },
+    { path: /^\/stockquote$/, url: '/stockquote/', matches: true },
+    { path: /^\/stockquote$/, url: '/stockquote/other', matches: false },
+    { path: /^\/StockQuote/i, url: '/stockquote', matches: true },
+    { path: /^\/StockQuote/, url: '/stockquote', matches: false },
+  ].forEach(function ({ path, url, matches }) {
+    it(`should ${matches ? '' : 'not '}serve ${url} for the regex path ${path}`, function (done) {
+      test.server.listen(15099, null, null, function () {
+        test.soapServer = soap.listen(test.server, {
+          path: path,
+          services: test.service,
+          xml: test.wsdl,
+        });
+
+        soap.createClient('http://127.0.0.1:15099' + url + '?wsdl', { disableCache: true }, function (err) {
+          assert.strictEqual(!err, matches);
+          done();
+        });
+      });
+    });
+  });
+
   it('should return soapenv as envelope key when it is set to soapenv', function (done) {
     var responseData =
       '<?xml version="1.0" encoding="utf-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"  xmlns:tns="http://example.com/stockquote.wsdl" xmlns:xsd1="http://example.com/stockquote.xsd"><soapenv:Body><xsd1:TradePrice xmlns:xsd1="http://example.com/stockquote.xsd"><S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns3:UpdateProfileResponse xmlns:ns3="http://www.bigdatacollect.or/Name/Types" xmlns="http://www.bigdatacollect.or/Common/Types"><ns3:Result resultStatusFlag="SUCCESS"><IDs><UniqueID source="TESTSOURCE">100</UniqueID></IDs></ns3:Result></ns3:UpdateProfileResponse></S:Body></S:Envelope></xsd1:TradePrice></soapenv:Body></soapenv:Envelope>';
