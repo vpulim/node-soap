@@ -267,6 +267,78 @@ describe('WSDL Parser (strict)', () => {
     });
   });
 
+  describe('redirects of the root WSDL', () => {
+    const mainWsdl = fs.readFileSync(__dirname + '/wsdl/wsdlImport/main.wsdl', 'utf8');
+    const subWsdl = fs.readFileSync(__dirname + '/wsdl/wsdlImport/sub.wsdl', 'utf8');
+    const xsd = fs.readFileSync(__dirname + '/wsdl/wsdlImport/xsd.xsd', 'utf8');
+    let server, baseUrl, requestedUrls;
+
+    beforeEach((done) => {
+      requestedUrls = [];
+      server = http.createServer((req, res) => {
+        requestedUrls.push(req.url);
+        const redirects = { '/start.wsdl': 'next.wsdl', '/next.wsdl': '/internal/main.wsdl' };
+        const files = { '/internal/main.wsdl': mainWsdl, '/sub.wsdl': subWsdl, '/xsd.xsd': xsd };
+        if (redirects[req.url]) {
+          res.writeHead(302, { Location: redirects[req.url] });
+          return res.end();
+        }
+        res.writeHead(files[req.url] ? 200 : 404);
+        res.end(files[req.url]);
+      });
+      server.listen(0, '127.0.0.1', () => {
+        baseUrl = `http://127.0.0.1:${server.address().port}`;
+        done();
+      });
+    });
+
+    afterEach((done) => {
+      server.close(done);
+    });
+
+    it('should stop before requesting a redirect rejected by overrideImportLocation', (done) => {
+      const wsdl_options = {
+        overrideImportLocation: (location) => {
+          if (location.includes('/internal/')) {
+            throw new Error('redirect rejected');
+          }
+          return location;
+        },
+      };
+
+      soap.createClient(`${baseUrl}/start.wsdl`, { disableCache: true, wsdl_options }, (err) => {
+        assert.match(err.message, /redirect rejected/);
+        assert.deepEqual(requestedUrls, ['/start.wsdl', '/next.wsdl']);
+        done();
+      });
+    });
+
+    it('should follow redirects without using the returned location', (done) => {
+      const calls = [];
+      const redirected = [];
+      const wsdl_options = {
+        beforeRedirect: (redirectOptions) => redirected.push(redirectOptions.path),
+        overrideImportLocation: (location, parent, include) => {
+          calls.push([location, parent, include]);
+          return include === './xsd.xsd' ? `${baseUrl}/xsd.xsd` : `${baseUrl}/sub.wsdl`;
+        },
+      };
+
+      soap.createClient(`${baseUrl}/start.wsdl`, { disableCache: true, wsdl_options }, (err, client) => {
+        assert.ifError(err);
+        assert.equal(client.getLatestVersion instanceof Function, true);
+        assert.deepEqual(requestedUrls, ['/start.wsdl', '/next.wsdl', '/internal/main.wsdl', '/sub.wsdl', '/xsd.xsd']);
+        assert.deepEqual(calls.slice(0, 2), [
+          [`${baseUrl}/next.wsdl`, `${baseUrl}/start.wsdl`, 'next.wsdl'],
+          [`${baseUrl}/internal/main.wsdl`, `${baseUrl}/next.wsdl`, '/internal/main.wsdl'],
+        ]);
+        assert.equal(calls.length, 4);
+        assert.deepEqual(redirected, ['/next.wsdl', '/internal/main.wsdl']);
+        done();
+      });
+    });
+  });
+
   it('should get the parent namespace when parent namespace is empty string', (done) => {
     soap.createClient(
       __dirname + '/wsdl/marketo.wsdl',

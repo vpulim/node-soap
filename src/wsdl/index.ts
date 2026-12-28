@@ -1774,6 +1774,30 @@ function open_wsdl_recursive(uri: any, p2: WSDLCallback | IOptions, p3?: WSDLCal
   return open_wsdl(uri, options, callback);
 }
 
+/**
+ * Lets `overrideImportLocation` reject redirects of the root WSDL by throwing an error.
+ * The root WSDL is not an import, so the location that the function returns is not used.
+ */
+function protectRootRedirects(options: IOptions): IOptions['wsdl_options'] {
+  const wsdlOptions: any = options.wsdl_options;
+  // Imports already have their own redirect policy
+  if (typeof wsdlOptions?.overrideImportLocation !== 'function' || wsdlOptions[IMPORT_REDIRECT_POLICY]) {
+    return wsdlOptions;
+  }
+
+  const existingBeforeRedirect = wsdlOptions.beforeRedirect;
+  return Object.assign({}, wsdlOptions, {
+    beforeRedirect: (redirectOptions, responseDetails, requestDetails) => {
+      const suppliedLocation = responseDetails.headers?.location ?? redirectOptions.href;
+      wsdlOptions.overrideImportLocation(redirectOptions.href, requestDetails.url, suppliedLocation, options);
+
+      if (typeof existingBeforeRedirect === 'function') {
+        existingBeforeRedirect(redirectOptions, responseDetails, requestDetails);
+      }
+    },
+  });
+}
+
 export function open_wsdl(uri: any, callback: WSDLCallback);
 export function open_wsdl(uri: any, options: IOptions, callback: WSDLCallback);
 export function open_wsdl(uri: any, p2: WSDLCallback | IOptions, p3?: WSDLCallback) {
@@ -1790,7 +1814,7 @@ export function open_wsdl(uri: any, p2: WSDLCallback | IOptions, p3?: WSDLCallba
   // initialize cache when calling open_wsdl directly
   const WSDL_CACHE = options.WSDL_CACHE || {};
   const request_headers = options.wsdl_headers;
-  const request_options = options.wsdl_options;
+  const request_options = protectRootRedirects(options);
 
   let wsdl: WSDL;
   if (/^<\?xml[^>]*?>/i.test(uri)) {
