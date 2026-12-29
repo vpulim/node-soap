@@ -1,3 +1,15 @@
+# 1.16.0 / 2026-12-29
+
+- [ENHANCEMENT] Improve XML attribute escaping (#1553)
+- [ENHANCEMENT] Validate WSDL redirect targets while preserving normal redirect behavior (#1556)
+- [ENHANCEMENT] Improve request targets validation (#1563)
+- [ENHANCEMENT] Optimize XML namespace handling
+- [ENHANCEMENT] Apply overrideImportLocation to redirects of the root WSDL (#1560)
+- [DOC] Improve PUBLISHING.md (#1558)
+- [DOC] Update SECURITY.md
+- [FIX] Keep split text of elements that have attributes (#1559)
+- [FIX] Keep all chunks of a streamed error response (#1561)
+
 # 1.15.0 / 2026-12-19
 
 - [ENHANCEMENT] Add NTLMv2 `forceNtlmV2` and `channelBinding` options and fix the NTLMv1 handshake (#1551)
