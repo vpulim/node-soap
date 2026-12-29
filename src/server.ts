@@ -191,12 +191,16 @@ export class Server extends EventEmitter {
               return;
             }
           }
-          let reqPath = new URL(req.url, this.baseUrl).pathname;
+          const reqParse = this._parseRequestUrl(req, res);
+          if (!reqParse) {
+            return;
+          }
+          let reqPath = reqParse.pathname;
           if (reqPath[reqPath.length - 1] !== '/') {
             reqPath += '/';
           }
           if (path === reqPath || (path instanceof RegExp && reqPath.match(path))) {
-            this._requestListener(req, res);
+            this._requestListener(req, res, reqParse);
           } else {
             for (let i = 0, len = listeners.length; i < len; i++) {
               listeners[i].call(this, req, res);
@@ -314,13 +318,18 @@ export class Server extends EventEmitter {
     this.wsdl.options.envelopeKey = options.envelopeKey || 'soap';
   }
 
-  private _processRequestXml(req: Request, res: Response, xml) {
+  private _processRequestXml(req: Request, res: Response, xml, reqParse?: URL) {
+    reqParse = reqParse || this._parseRequestUrl(req, res);
+    if (!reqParse) {
+      return;
+    }
+
     let error;
     try {
       if (typeof this.log === 'function') {
         this.log('received', xml, req);
       }
-      this._process(xml, req, res, (result, statusCode) => {
+      this._process(xml, req, res, reqParse.pathname, (result, statusCode) => {
         this._sendHttpResponse(res, statusCode, result);
         if (typeof this.log === 'function') {
           this.log('replied', result, req);
@@ -348,8 +357,11 @@ export class Server extends EventEmitter {
     }
   }
 
-  private _requestListener(req: Request, res: Response) {
-    const reqParse = new URL(req.url, this.baseUrl);
+  private _requestListener(req: Request, res: Response, reqParse?: URL) {
+    reqParse = reqParse || this._parseRequestUrl(req, res);
+    if (!reqParse) {
+      return;
+    }
     const reqQuery = reqParse.search;
 
     if (typeof this.log === 'function') {
@@ -375,7 +387,7 @@ export class Server extends EventEmitter {
       // request body is already provided by an express middleware
       // in this case unzipping should also be done by the express middleware itself
       if (req.body && req.body.length > 0) {
-        return this._processRequestXml(req, res, req.body.toString());
+        return this._processRequestXml(req, res, req.body.toString(), reqParse);
       }
 
       const chunks: Buffer[] = [];
@@ -409,7 +421,7 @@ export class Server extends EventEmitter {
           return;
         }
         const xml = Buffer.concat(chunks).toString();
-        this._processRequestXml(req, res, xml);
+        this._processRequestXml(req, res, xml, reqParse);
       });
     } else {
       res.end();
@@ -424,8 +436,8 @@ export class Server extends EventEmitter {
     return soapAction.indexOf('"') === 0 ? soapAction.slice(1, -1) : soapAction;
   }
 
-  private _process(input, req: Request, res: Response, cb: (result: any, statusCode?: number) => any) {
-    const pathname = new URL(req.url, this.baseUrl).pathname.replace(/\/$/, '');
+  private _process(input, req: Request, res: Response, pathname: string, cb: (result: any, statusCode?: number) => any) {
+    pathname = pathname.replace(/\/$/, '');
     const obj = this.wsdl.xmlToObject(input);
     const body = obj.Body ? obj.Body : obj;
     const headers = obj.Header;
@@ -832,6 +844,15 @@ export class Server extends EventEmitter {
       },
       false,
     );
+  }
+
+  private _parseRequestUrl(req: Request, res: Response): URL | null {
+    try {
+      return new URL(req.url, this.baseUrl);
+    } catch {
+      this._sendRequestFault(res, 400, 'Invalid request target');
+      return null;
+    }
   }
 
   private _sendError(soapFault: ISoapFault, callback: (result: any, statusCode?: number) => any, includeTimestamp) {
