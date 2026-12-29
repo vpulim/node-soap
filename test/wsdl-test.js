@@ -42,6 +42,47 @@ describe('WSDL Parser (strict)', () => {
     assert.deepStrictEqual(parsed, { Envelope: null });
   });
 
+  it('should scope XSI namespace declarations to their elements', async () => {
+    const client = await soap.createClientAsync(__dirname + '/wsdl/default_namespace.wsdl');
+    const typeLookups = [];
+    client.wsdl.findSchemaObject = (namespace, name) => {
+      typeLookups.push([namespace, name]);
+      return null;
+    };
+    const xsi = 'http://www.w3.org/2001/XMLSchema-instance';
+    const xml =
+      `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header>` +
+      `<Scoped xmlns:xsi="${xsi}" xmlns:t="urn:types"><Typed xsi:type="t:Accepted">value</Typed></Scoped>` +
+      `<Rebound xmlns:xsi="urn:not-xsi" xsi:type="t:Rebound">value</Rebound>` +
+      `<Outside xsi:type="t:Outside" xsi:nil="true">kept</Outside>` +
+      `</soap:Header></soap:Envelope>`;
+
+    const parsed = client.wsdl.xmlToObject(xml);
+
+    assert.deepStrictEqual(typeLookups, [['urn:types', 'Accepted']]);
+    assert.strictEqual(parsed.Header.Outside.$value, 'kept');
+  });
+
+  it('should not scan all XSI prefixes for every XML element', async function () {
+    this.timeout(20000);
+    const client = await soap.createClientAsync(__dirname + '/wsdl/default_namespace.wsdl');
+    const xsi = 'http://www.w3.org/2001/XMLSchema-instance';
+    const prefixCount = 5000;
+    const elementCount = 50000;
+    let namespaces = '';
+    for (let index = 0; index < prefixCount; index++) {
+      namespaces += ` xmlns:p${index.toString(36)}="${xsi}"`;
+    }
+    const xml = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">` + `<soap:Header><Declaration${namespaces}/>${'<item/>'.repeat(elementCount)}</soap:Header>` + `</soap:Envelope>`;
+
+    const start = process.hrtime.bigint();
+    const parsed = client.wsdl.xmlToObject(xml);
+    const duration = Number(process.hrtime.bigint() - start) / 1e6;
+
+    assert.ok(parsed.Header.item.length === elementCount);
+    assert.ok(duration < 5000, `parsing took ${duration.toFixed(0)}ms`);
+  });
+
   it('should keep all the text of an element with attributes when sax emits it in several pieces', async () => {
     const client = await soap.createClientAsync(__dirname + '/wsdl/default_namespace.wsdl');
     const text = 'x'.repeat(200 * 1024);

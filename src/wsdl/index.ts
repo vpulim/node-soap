@@ -207,7 +207,6 @@ export class WSDL {
       },
     };
     const stack: any[] = [{ name: null, object: root, schema: schema }];
-    const xsiPrefixes: Map<any, any> = new Map();
     const acceptedEnvelopeURIs = this.options.wsdl_options?.acceptedEnvelopeURIs ?? DEFAULT_ENVELOPE_URIS;
     const xmlns: any = createNullObject();
 
@@ -223,6 +222,8 @@ export class WSDL {
       const elementAttributes = {};
       let hasNonXmlnsAttribute = false;
       let hasNilAttribute = false;
+      let xsiType;
+      const namespaceChanges: Array<{ name: string; hadValue: boolean; value?: string }> = [];
       const obj = {};
       const originalName = name;
 
@@ -244,10 +245,12 @@ export class WSDL {
         const value = attrs[attributeName];
         if (/^xmlns:|^xmlns$/.test(attributeName)) {
           const name = splitQName(attributeName).name;
+          namespaceChanges.push({
+            name,
+            hadValue: hasOwn(xmlns, name),
+            value: xmlns[name],
+          });
           setProperty(xmlns, name, value);
-          if (value === XSI_URI) {
-            xsiPrefixes.set(name, value);
-          }
           continue;
         }
         hasNonXmlnsAttribute = true;
@@ -256,9 +259,12 @@ export class WSDL {
 
       for (attributeName of Object.keys(elementAttributes)) {
         const res = splitQName(attributeName);
-        if (res.name === 'nil' && xmlns[res.prefix] === XSI_URI && elementAttributes[attributeName] && (elementAttributes[attributeName].toLowerCase() === 'true' || elementAttributes[attributeName] === '1')) {
-          hasNilAttribute = true;
-          break;
+        if (xmlns[res.prefix] === XSI_URI) {
+          if (res.name === 'nil' && elementAttributes[attributeName] && (elementAttributes[attributeName].toLowerCase() === 'true' || elementAttributes[attributeName] === '1')) {
+            hasNilAttribute = true;
+          } else if (res.name === 'type') {
+            xsiType = elementAttributes[attributeName];
+          }
         }
       }
 
@@ -338,14 +344,6 @@ export class WSDL {
 
       // Pick up the schema for the type specified in element's xsi:type attribute.
       let xsiTypeSchema;
-      let xsiType;
-
-      for (const prefix of xsiPrefixes.keys()) {
-        if (hasOwn(elementAttributes, `${prefix}:type`)) {
-          xsiType = elementAttributes[`${prefix}:type`];
-          break;
-        }
-      }
 
       if (xsiType) {
         const type = splitQName(xsiType);
@@ -384,11 +382,20 @@ export class WSDL {
         envelopeNamespace: isEnvelope ? attrs[namespaceAttribute] : undefined,
         envelopeAttributes: isEnvelope ? attrs : undefined,
         isSoapBody,
+        namespaceChanges,
       });
     };
 
     p.onclosetag = (nsName) => {
       const cur: any = stack.pop();
+      for (let i = cur.namespaceChanges.length - 1; i >= 0; i--) {
+        const change = cur.namespaceChanges[i];
+        if (change.hadValue) {
+          setProperty(xmlns, change.name, change.value);
+        } else {
+          delete xmlns[change.name];
+        }
+      }
       let obj = cur.object;
       const top = stack[stack.length - 1];
       const topObject = top.object;
