@@ -137,3 +137,26 @@ it('should ignore null or undefined request option headers', function () {
     assert.equal(request.headers.Host, 'example.com');
   }
 });
+
+it('should set Content-Length to the gzipped body size when forceGzip is used', function () {
+  var client = new httpClient();
+  var data = '<soap:Envelope>' + 'x'.repeat(500) + '</soap:Envelope>';
+  var request = client.buildRequest('http://example.com/service', data, { 'Content-Type': 'text/xml; charset=utf-8' }, { forceGzip: true });
+  assert.equal(request.headers['Content-Encoding'], 'gzip');
+  assert.equal(request.headers['Content-Length'], request.data.length);
+  assert.notEqual(request.headers['Content-Length'], Buffer.byteLength(data, 'utf8'));
+});
+
+it('should build an MTOM request without a Content-Type header', function () {
+  var client = new httpClient();
+  var request = client.buildRequest('http://example.com/service', '<soap:Envelope/>', {}, { forceMTOM: true });
+  assert.ok(request.headers['Content-Type'].indexOf('multipart/related') === 0);
+});
+
+it('should preserve the SOAP action from a lowercase content-type header in MTOM requests', function () {
+  var client = new httpClient();
+  var request = client.buildRequest('http://example.com/service', '<soap:Envelope/>', { 'content-type': 'application/soap+xml;charset=utf-8;action="urn:example"' }, { forceMTOM: true });
+  assert.ok(request.headers['Content-Type'].indexOf('multipart/related') === 0);
+  assert.ok(request.headers['Content-Type'].indexOf('action="urn:example"') > -1);
+  assert.equal(request.headers['content-type'], undefined);
+});

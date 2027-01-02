@@ -127,11 +127,20 @@ export class HttpClient implements IHttpClient {
     if (exoptions.forceMTOM || attachments.length > 0) {
       const start = randomUUID();
       let action = null;
-      if (headers['Content-Type'].indexOf('action') > -1) {
-        for (const ct of headers['Content-Type'].split('; ')) {
-          if (ct.indexOf('action') > -1) {
-            action = ct;
+      // Header names are case-insensitive and a Content-Type header is not
+      // guaranteed to be present (e.g. when using HttpClient directly).
+      for (const attr of Object.keys(headers)) {
+        if (attr.toLowerCase() === 'content-type') {
+          const contentType = headers[attr];
+          if (typeof contentType === 'string') {
+            for (const ct of contentType.split(';')) {
+              const parameter = ct.trim();
+              if (/^action\s*=/i.test(parameter)) {
+                action = parameter;
+              }
+            }
           }
+          delete headers[attr];
         }
       }
       const boundary = randomUUID();
@@ -178,6 +187,13 @@ export class HttpClient implements IHttpClient {
       options.data = gzipSync(options.data);
       options.headers['Accept-Encoding'] = 'gzip,deflate';
       options.headers['Content-Encoding'] = 'gzip';
+      // The body changed size, so a Content-Length set for the plain body
+      // (above or via exheaders) no longer matches what will be sent.
+      for (const attr of Object.keys(options.headers)) {
+        if (attr.toLowerCase() === 'content-length') {
+          options.headers[attr] = options.data.length;
+        }
+      }
     }
 
     for (const attr of Object.keys(newExoptions)) {
